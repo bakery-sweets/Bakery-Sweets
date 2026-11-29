@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../models/category_model.dart';
 import '../models/product_model.dart';
+import '../utils/deal.dart';
 
 // Provider danh sách Category (lấy 100% từ Server qua Backend API)
 final categoriesProvider = FutureProvider<List<CategoryModel>>((ref) async {
@@ -205,11 +206,11 @@ final filteredProductsProvider = Provider<AsyncValue<List<ProductModel>>>((ref) 
       return true;
     }).toList();
 
-    // 5. Sắp xếp giá
+    // 5. Sắp xếp giá theo đúng giá đang hiện trên thẻ bánh (đã tính khuyến mãi), giống Web
     if (filter.sortBy == 'price_asc') {
-      result.sort((a, b) => a.minPrice.compareTo(b.minPrice));
+      result.sort((a, b) => cardPrice(a).price.compareTo(cardPrice(b).price));
     } else if (filter.sortBy == 'price_desc') {
-      result.sort((a, b) => b.maxPrice.compareTo(a.maxPrice));
+      result.sort((a, b) => cardPrice(b).price.compareTo(cardPrice(a).price));
     }
 
     return result;

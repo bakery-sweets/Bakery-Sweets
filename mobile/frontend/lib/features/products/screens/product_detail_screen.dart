@@ -5,6 +5,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_image.dart';
 import '../models/product_model.dart';
 import '../providers/product_provider.dart';
+import '../utils/deal.dart';
+import '../widgets/deal_widgets.dart';
 import '../../cart/providers/cart_provider.dart';
 import '../../cart/screens/cart_screen.dart';
 import '../../navigation/screens/main_navigation_screen.dart';
@@ -169,16 +171,48 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   ),
                   const SizedBox(height: 6),
 
-                  // Giá tiền lớn màu cam nổi bật #d4845a
-                  Text(
-                    AppTheme.formatCurrency(currentPrice),
-                    style: const TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primary,
-                    ),
+                  // Giá tiền lớn; đang khuyến mãi thì kèm giá gốc gạch ngang và nhãn -x% (giống Web)
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        AppTheme.formatCurrency(currentPrice),
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: selectedSize.isDiscounted ? dealColor : AppColors.primary,
+                        ),
+                      ),
+                      if (selectedSize.isDiscounted) ...[
+                        StrikePrice(selectedSize.originalPrice!, fontSize: 14),
+                        DealTag('Khuyến mãi ${dealLabel(selectedSize.discountPercentage)}', fontSize: 11),
+                      ],
+                    ],
                   ),
+                  // Size nào đang khuyến mãi (khách đang chọn size không giảm vẫn biết để đổi size)
+                  if (dealSizesText(product).isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      dealSizesText(product),
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: dealColor),
+                    ),
+                  ],
+                  if (selectedSize.isDiscounted && selectedSize.promoEndDate != null) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(Icons.schedule, size: 14, color: AppColors.textSecondary),
+                        const SizedBox(width: 4),
+                        Text(
+                          dealEndText(selectedSize.promoEndDate),
+                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 10),
 
                   // Cảnh báo tồn kho (không hiện số tồn thật, chỉ báo khi sắp hết / hết hàng)
@@ -280,6 +314,13 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                         : (isSelected ? AppColors.primaryDark : AppColors.textSecondary),
                                   ),
                                 ),
+                                if (!sizeSoldOut && size.isDiscounted) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    dealLabel(size.discountPercentage),
+                                    style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: dealColor),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -571,14 +612,36 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                       ),
                                     ),
                                     const SizedBox(height: 4),
-                                    Text(
-                                      AppTheme.formatCurrency(item.defaultPrice),
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.primary,
-                                      ),
-                                    ),
+                                    Builder(builder: (context) {
+                                      final cp = cardPrice(item);
+                                      return Row(
+                                        children: [
+                                          Text(
+                                            AppTheme.formatCurrency(cp.price),
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: cp.original != null ? dealColor : AppColors.primary,
+                                            ),
+                                          ),
+                                          if (cp.original != null) ...[
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                AppTheme.formatCurrency(cp.original!),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 10.5,
+                                                  color: AppColors.textMuted,
+                                                  decoration: TextDecoration.lineThrough,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      );
+                                    }),
                                   ],
                                 ),
                               ),

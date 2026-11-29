@@ -5,14 +5,21 @@ import '../providers/auth_provider.dart';
 
 class LoginModal extends ConsumerStatefulWidget {
   final VoidCallback? onLoginSuccess;
-  const LoginModal({super.key, this.onLoginSuccess});
 
-  static Future<bool?> show(BuildContext context) {
+  /// Mở sẵn tab Đăng ký (VD: khách vừa đặt bánh không cần tài khoản muốn đăng ký để theo dõi đơn)
+  final bool startWithRegister;
+
+  /// Điền sẵn số điện thoại (SĐT khách vừa dùng để đặt bánh)
+  final String? initialPhone;
+
+  const LoginModal({super.key, this.onLoginSuccess, this.startWithRegister = false, this.initialPhone});
+
+  static Future<bool?> show(BuildContext context, {bool register = false, String? phone}) {
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const LoginModal(),
+      builder: (_) => LoginModal(startWithRegister: register, initialPhone: phone),
     );
   }
 
@@ -29,6 +36,17 @@ class _LoginModalState extends ConsumerState<LoginModal> {
   final _lastNameController = TextEditingController();
   final _phoneController = TextEditingController();
   bool _obscurePassword = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _isRegister = widget.startWithRegister;
+    // Ô "Số điện thoại" dùng chung cho đăng nhập (SĐT / email) và đăng ký (SĐT đăng ký)
+    if (widget.initialPhone != null) {
+      _usernameController.text = widget.initialPhone!;
+      _phoneController.text = widget.initialPhone!;
+    }
+  }
 
   @override
   void dispose() {

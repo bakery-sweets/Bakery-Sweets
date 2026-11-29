@@ -41,9 +41,20 @@ class OrderCreate(BaseModel):
     recipient_phone: str
     pickup_time: Optional[datetime] = None
     notes: Optional[str] = None
+    # Mã giảm giá khách nhập / chọn (mã chương trình hoặc mã dùng 1 lần), giống Web
+    voucher_code: Optional[str] = None
+    # App bản cũ gửi id chương trình khuyến mãi; chỉ dùng khi không có voucher_code
     promotion_id: Optional[int] = None
     payment_method: str = "COD"
     items: List[OrderItemCreate]
+
+class GuestOrderCreate(OrderCreate):
+    """
+    Đặt hàng không cần đăng nhập (giống Web): khách nhập họ tên & SĐT người đặt thay cho thông tin tài khoản,
+    gửi kèm các món trong giỏ tạm của App. Server kiểm tra dữ liệu và trả lỗi dạng chuỗi để App hiện được.
+    """
+    customer_name: str
+    customer_phone: str
 
 class OrderDetailOut(BaseModel):
     product_id: int
@@ -80,6 +91,9 @@ class OrderOut(BaseModel):
     pickup_time: Optional[datetime] = None
     notes: Optional[str] = None
     promotion_id: Optional[int] = None
+    # Mã đã áp cho đơn: mã chương trình hoặc mã dùng 1 lần (voucher_code chỉ có với mã dùng 1 lần)
+    promotion_code: Optional[str] = None
+    voucher_code: Optional[str] = None
     discount_amount: Decimal
     total_quantity: int
     total_cost: Decimal

@@ -4,6 +4,8 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_image.dart';
 import '../providers/cart_provider.dart';
+import '../../products/utils/deal.dart';
+import '../../products/widgets/deal_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/screens/login_modal.dart';
 import 'checkout_modal.dart';
@@ -32,6 +34,8 @@ class CartScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cart = ref.watch(cartProvider);
     final total = ref.watch(cartTotalProvider);
+    // Tiền khách đã được giảm nhờ khuyến mãi sản phẩm (giá trong giỏ đã là giá sau giảm)
+    final dealSavings = ref.watch(cartProvider).fold<double>(0, (sum, i) => sum + i.dealSavings);
     final count = ref.watch(cartCountProvider);
     final auth = ref.watch(authProvider);
 
@@ -78,7 +82,7 @@ class CartScreen extends ConsumerWidget {
           ? _EmptyCartView(onBackToHome: onBackToHome)
           : Column(
               children: [
-                // Banner nhắc đăng nhập nếu chưa đăng nhập
+                // Chưa đăng nhập vẫn đặt được (giống Web); đăng nhập để dùng thông tin đã lưu & theo dõi đơn
                 if (!auth.isAuthenticated)
                   InkWell(
                     onTap: () => LoginModal.show(context),
@@ -88,11 +92,11 @@ class CartScreen extends ConsumerWidget {
                       color: const Color(0xFFFEF3C7),
                       child: Row(
                         children: const [
-                          Icon(Icons.lock_clock_outlined, color: Color(0xFFD97706), size: 16),
+                          Icon(Icons.person_outline, color: Color(0xFFD97706), size: 16),
                           SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Bạn chưa đăng nhập. Nhấn để đăng nhập trước khi đặt bánh!',
+                              'Bạn có thể đặt bánh không cần tài khoản. Nhấn để đăng nhập và theo dõi đơn hàng.',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF92400E),
@@ -193,38 +197,53 @@ class CartScreen extends ConsumerWidget {
                                       ),
                                     ),
                                     const SizedBox(height: 3),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surfaceVariant,
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        item.sizeName,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w500,
-                                          color: AppColors.textSecondary,
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surfaceVariant,
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: Text(
+                                            item.sizeName,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w500,
+                                              color: AppColors.textSecondary,
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                        if (item.isDiscounted)
+                                          DealTag('Khuyến mãi ${dealLabel(item.discountPercentage)}', fontSize: 10),
+                                      ],
                                     ),
                                     const SizedBox(height: 4),
                                     // Thành tiền của dòng (đổi theo số lượng) + đơn giá để khách biết giá 1 cái
                                     Text(
                                       AppTheme.formatCurrency(item.subtotal),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontFamily: 'Poppins',
                                         fontSize: 14,
                                         fontWeight: FontWeight.w700,
-                                        color: AppColors.primary,
+                                        color: item.isDiscounted ? dealColor : AppColors.primary,
                                       ),
                                     ),
-                                    Text(
-                                      '${AppTheme.formatCurrency(item.price)} × ${item.quantity}',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: AppColors.textSecondary,
-                                      ),
+                                    Wrap(
+                                      crossAxisAlignment: WrapCrossAlignment.center,
+                                      spacing: 4,
+                                      children: [
+                                        if (item.isDiscounted) StrikePrice(item.originalPrice!, fontSize: 11),
+                                        Text(
+                                          '${AppTheme.formatCurrency(item.price)} × ${item.quantity}',
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: AppColors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),
@@ -322,6 +341,23 @@ class CartScreen extends ConsumerWidget {
                             ),
                           ],
                         ),
+                        if (dealSavings > 0) ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              // Chỉ để khách biết, tạm tính ở trên đã là giá sau khuyến mãi
+                              const Text(
+                                'Đã tiết kiệm nhờ khuyến mãi:',
+                                style: TextStyle(fontSize: 13, color: dealColor),
+                              ),
+                              Text(
+                                AppTheme.formatCurrency(dealSavings),
+                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: dealColor),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 6),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -366,23 +402,8 @@ class CartScreen extends ConsumerWidget {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               elevation: 2,
                             ),
-                            onPressed: () async {
-                              final isAuthenticated = ref.read(authProvider).isAuthenticated;
-                              if (!isAuthenticated) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Vui lòng đăng nhập trước khi tiến hành đặt bánh'),
-                                    duration: Duration(seconds: 2),
-                                  ),
-                                );
-                                final loggedIn = await LoginModal.show(context);
-                                if (loggedIn == true && context.mounted) {
-                                  CheckoutModal.show(context, total, ref: ref);
-                                }
-                              } else {
-                                CheckoutModal.show(context, total, ref: ref);
-                              }
-                            },
+                            // Không bắt đăng nhập: khách vãng lai nhập họ tên & SĐT trong màn xác nhận đặt hàng
+                            onPressed: () => CheckoutModal.show(context, total, ref: ref),
                             child: const Text(
                               'Tiến hành đặt bánh (Pick-up)',
                               style: TextStyle(

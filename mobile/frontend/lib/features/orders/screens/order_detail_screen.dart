@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_format_utils.dart';
 import '../../../core/widgets/app_image.dart';
+import '../../products/widgets/deal_widgets.dart';
 import '../models/order_model.dart';
 import '../providers/orders_provider.dart';
 import '../utils/order_status.dart';
@@ -167,9 +168,15 @@ class _OrderDetailBody extends ConsumerWidget {
             child: Column(
               children: [
                 _InfoRow(label: 'Tổng tiền hàng', value: AppTheme.formatCurrency(order.totalCost)),
+                if (order.dealSavings > 0)
+                  _InfoRow(
+                    label: 'Đã tiết kiệm nhờ khuyến mãi bánh',
+                    value: AppTheme.formatCurrency(order.dealSavings),
+                    valueColor: dealColor,
+                  ),
                 if (order.discountAmount > 0)
                   _InfoRow(
-                    label: 'Giảm giá voucher',
+                    label: order.promotionCode != null ? 'Giảm giá voucher (${order.promotionCode})' : 'Giảm giá voucher',
                     value: '-${AppTheme.formatCurrency(order.discountAmount)}',
                     valueColor: AppColors.primary,
                   ),
@@ -385,9 +392,17 @@ class _OrderItemRow extends StatelessWidget {
               const SizedBox(height: 3),
               Text('Size: ${item.sizeName}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
               const SizedBox(height: 3),
-              Text(
-                '${AppTheme.formatCurrency(item.price)} × ${item.quantity}',
-                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                children: [
+                  // Giá niêm yết lúc đặt (món được khuyến mãi sản phẩm), giống hóa đơn trên Web
+                  if (item.isDiscounted) StrikePrice(item.originalPrice!, fontSize: 11),
+                  Text(
+                    '${AppTheme.formatCurrency(item.price)} × ${item.quantity}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                ],
               ),
             ],
           ),

@@ -7,6 +7,8 @@ import '../../../core/widgets/no_internet_widget.dart';
 import '../../products/models/product_model.dart';
 import '../../products/providers/product_provider.dart';
 import '../../products/screens/product_detail_screen.dart';
+import '../../products/utils/deal.dart';
+import '../../products/widgets/deal_widgets.dart';
 import '../../notifications/providers/notifications_provider.dart';
 import '../../orders/screens/order_detail_screen.dart';
 
@@ -1380,6 +1382,17 @@ class _ProductCard extends StatelessWidget {
                     // Hết hàng: phủ mờ ảnh để khách nhận ra ngay
                     if (product.isSoldOut)
                       Container(color: Colors.white.withValues(alpha: 0.45)),
+                    // Nhãn khuyến mãi ghi kèm size được giảm (chỉ tính size còn hàng), giống Web
+                    if (dealTagText(product).isNotEmpty)
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        left: product.categoryName != null ? 70 : 8,
+                        child: Align(
+                          alignment: Alignment.topRight,
+                          child: DealTag(dealTagText(product), solid: true, fontSize: 9.5),
+                        ),
+                      ),
                     // Badge tồn kho (chỉ báo khi sắp hết / hết hàng, đồng bộ với Web)
                     if (product.isSoldOut || isLowStock(product.totalStock))
                       Positioned(
@@ -1411,15 +1424,25 @@ class _ProductCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    AppTheme.formatCurrency(product.defaultPrice),
-                    style: const TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary, // #d4845a
-                    ),
-                  ),
+                  Builder(builder: (context) {
+                    final cp = cardPrice(product);
+                    return Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 5,
+                      children: [
+                        Text(
+                          AppTheme.formatCurrency(cp.price),
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: cp.original != null ? dealColor : AppColors.primary,
+                          ),
+                        ),
+                        if (cp.original != null) StrikePrice(cp.original!, fontSize: 11),
+                      ],
+                    );
+                  }),
                 ],
               ),
             ),

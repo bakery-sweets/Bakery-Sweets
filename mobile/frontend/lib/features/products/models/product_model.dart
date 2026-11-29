@@ -5,8 +5,14 @@ class ProductSizeModel {
   final int id;
   final int sizeId;
   final String sizeName;
+  /// Giá bán thực tế (server đã trừ khuyến mãi sản phẩm nếu có)
   final double price;
   final int stockQuantity;
+
+  /// Đang khuyến mãi: giá niêm yết, % giảm, thời điểm kết thúc
+  final double? originalPrice;
+  final double? discountPercentage;
+  final DateTime? promoEndDate;
 
   const ProductSizeModel({
     required this.id,
@@ -14,7 +20,12 @@ class ProductSizeModel {
     required this.sizeName,
     required this.price,
     required this.stockQuantity,
+    this.originalPrice,
+    this.discountPercentage,
+    this.promoEndDate,
   });
+
+  bool get isDiscounted => originalPrice != null && originalPrice! > price;
 
   factory ProductSizeModel.fromJson(Map<String, dynamic> json) {
     return ProductSizeModel(
@@ -23,6 +34,9 @@ class ProductSizeModel {
       sizeName: json['size_name'] as String? ?? 'Tiêu chuẩn',
       price: parseDouble(json['price']),
       stockQuantity: json['stock_quantity'] as int? ?? 0,
+      originalPrice: parseDoubleOrNull(json['original_price']),
+      discountPercentage: parseDoubleOrNull(json['discount_percentage']),
+      promoEndDate: json['promo_end_date'] != null ? DateTime.tryParse(json['promo_end_date'].toString()) : null,
     );
   }
 
@@ -33,6 +47,9 @@ class ProductSizeModel {
       'size_name': sizeName,
       'price': price,
       'stock_quantity': stockQuantity,
+      'original_price': originalPrice,
+      'discount_percentage': discountPercentage,
+      'promo_end_date': promoEndDate?.toIso8601String(),
     };
   }
 }

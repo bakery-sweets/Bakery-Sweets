@@ -7,7 +7,13 @@ class CartItemModel {
   final String? image;
   final int sizeId;
   final String sizeName;
+
+  /// Giá bán thực tế (đã trừ khuyến mãi sản phẩm)
   final double price;
+
+  /// Đang khuyến mãi: giá niêm yết và % giảm (null nếu không giảm)
+  final double? originalPrice;
+  final double? discountPercentage;
   final int quantity;
   final int? stockQuantity; // Tồn kho của size, null nếu chưa biết
 
@@ -19,11 +25,18 @@ class CartItemModel {
     required this.sizeId,
     required this.sizeName,
     required this.price,
+    this.originalPrice,
+    this.discountPercentage,
     required this.quantity,
     this.stockQuantity,
   });
 
   double get subtotal => price * quantity;
+
+  bool get isDiscounted => originalPrice != null && originalPrice! > price;
+
+  /// Số tiền khách được giảm nhờ khuyến mãi sản phẩm cho dòng này
+  double get dealSavings => isDiscounted ? (originalPrice! - price) * quantity : 0;
 
   CartItemModel copyWith({
     int? cartId,
@@ -44,6 +57,8 @@ class CartItemModel {
       sizeId: sizeId ?? this.sizeId,
       sizeName: sizeName ?? this.sizeName,
       price: price ?? this.price,
+      originalPrice: originalPrice,
+      discountPercentage: discountPercentage,
       quantity: quantity ?? this.quantity,
       stockQuantity: stockQuantity ?? this.stockQuantity,
     );
@@ -58,6 +73,8 @@ class CartItemModel {
       sizeId: json['size_id'] as int? ?? 0,
       sizeName: json['size_name'] as String? ?? '',
       price: parseDouble(json['price']),
+      originalPrice: parseDoubleOrNull(json['original_price']),
+      discountPercentage: parseDoubleOrNull(json['discount_percentage']),
       quantity: json['quantity'] as int? ?? 1,
       stockQuantity: json['stock_quantity'] as int?,
     );
@@ -72,6 +89,8 @@ class CartItemModel {
       'size_id': sizeId,
       'size_name': sizeName,
       'price': price,
+      'original_price': originalPrice,
+      'discount_percentage': discountPercentage,
       'quantity': quantity,
       'stock_quantity': stockQuantity,
     };

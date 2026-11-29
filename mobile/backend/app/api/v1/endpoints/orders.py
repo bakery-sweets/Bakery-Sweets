@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 
-from app.api.deps import get_db, get_current_user, get_current_customer, require_staff
+from app.api.deps import get_db, get_current_user, get_current_customer, get_optional_current_user, require_staff
+from app.core.exceptions import BadRequestError
 from thesweets_common.models.user import User
-from app.schemas.order import OrderCreate, OrderOut
+from app.schemas.order import OrderCreate, GuestOrderCreate, OrderOut
 from app.services.order_service import OrderService
 
 router = APIRouter()
@@ -16,6 +17,18 @@ def create_order(
     db: Session = Depends(get_db),
 ):
     return OrderService.create_order(db, current_user, req)
+
+@router.post("/orders/guest", response_model=OrderOut)
+def create_guest_order(
+    req: GuestOrderCreate,
+    current_user: Optional[User] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db),
+):
+    """Đặt hàng không cần đăng nhập (giống Web: POST /client/orders/guest)"""
+    if current_user:
+        # Đã đăng nhập thì đặt bằng tài khoản (POST /orders)
+        raise BadRequestError("Bạn đã đăng nhập, vui lòng đặt hàng bằng tài khoản")
+    return OrderService.create_guest_order(db, req)
 
 @router.get("/orders", response_model=List[OrderOut])
 def get_my_orders(

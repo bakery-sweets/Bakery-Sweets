@@ -12,6 +12,7 @@ import '../providers/cart_provider.dart';
 import '../../navigation/screens/main_navigation_screen.dart';
 import '../../promotions/models/promotion_model.dart';
 import '../../promotions/screens/voucher_selector_modal.dart';
+import '../../products/widgets/deal_widgets.dart';
 
 class CheckoutModal extends ConsumerStatefulWidget {
   final double totalAmount;
@@ -31,6 +32,8 @@ class CheckoutModal extends ConsumerStatefulWidget {
       final paymentMethod = result['payment_method'] as String;
       final finalAmount = result['final_amount'] as double;
       final discountAmount = result['discount_amount'] as double;
+      // Có khi khách đặt không đăng nhập: chưa có lịch sử đơn trong App, hướng dẫn đăng ký bằng SĐT này (giống Web)
+      final guestPhone = result['guest_phone'] as String?;
 
       void navigateToOrders() {
         if (ref != null) {
@@ -105,8 +108,17 @@ class CheckoutModal extends ConsumerStatefulWidget {
                   ],
                 ),
               ),
+              if (guestPhone != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Hãy lưu lại mã đơn #$orderCode. Tiệm sẽ gọi số $guestPhone khi cần xác nhận. '
+                  'Đăng ký tài khoản bằng số này để xem lại đơn và nhận thông báo khi bánh sẵn sàng.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+                ),
+              ],
               const SizedBox(height: 20),
-              // Nút ấn qua bên lịch sử xem
+              // Đã đăng nhập: xem lịch sử đơn; khách vãng lai: đăng ký bằng SĐT vừa đặt để thấy lại đơn
               SizedBox(
                 width: double.infinity,
                 height: 46,
@@ -116,21 +128,32 @@ class CheckoutModal extends ConsumerStatefulWidget {
                     elevation: 0,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  icon: const Icon(Icons.receipt_long, color: Colors.white, size: 20),
+                  icon: Icon(
+                    guestPhone != null ? Icons.person_add_alt_1_outlined : Icons.receipt_long,
+                    color: Colors.white,
+                    size: 20,
+                  ),
                   onPressed: () {
                     Navigator.pop(dialogCtx);
-                    navigateToOrders();
+                    if (guestPhone != null) {
+                      if (context.mounted) LoginModal.show(context, register: true, phone: guestPhone);
+                    } else {
+                      navigateToOrders();
+                    }
                   },
-                  label: const Text(
-                    'Xem lịch sử đơn hàng',
-                    style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14),
+                  label: Text(
+                    guestPhone != null ? 'Đăng ký để theo dõi đơn' : 'Xem lịch sử đơn hàng',
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14),
                   ),
                 ),
               ),
               const SizedBox(height: 8),
               TextButton(
                 onPressed: () => Navigator.pop(dialogCtx),
-                child: const Text('Ở lại giỏ hàng', style: TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                child: Text(
+                  guestPhone != null ? 'Đóng' : 'Ở lại giỏ hàng',
+                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                ),
               ),
             ],
           ),
@@ -158,11 +181,13 @@ class CheckoutModal extends ConsumerStatefulWidget {
               ),
             ],
           ),
-          action: SnackBarAction(
-            label: 'XEM LỊCH SỬ',
-            textColor: AppColors.primaryLight,
-            onPressed: navigateToOrders,
-          ),
+          action: guestPhone != null
+              ? null
+              : SnackBarAction(
+                  label: 'XEM LỊCH SỬ',
+                  textColor: AppColors.primaryLight,
+                  onPressed: navigateToOrders,
+                ),
         ),
       );
     }
@@ -172,10 +197,21 @@ class CheckoutModal extends ConsumerStatefulWidget {
   ConsumerState<CheckoutModal> createState() => _CheckoutModalState();
 }
 
+/// SĐT Việt Nam: đúng 10 chữ số, bắt đầu bằng 0 (cùng luật với server)
+final _phonePattern = RegExp(r'^0\d{9}$');
+
+String _normalizePhone(String phone) => phone.replaceAll(RegExp(r'\s+'), '');
+
 class _CheckoutModalState extends ConsumerState<CheckoutModal> {
+  // Người nhận bánh (đã đăng nhập: điền sẵn thông tin tài khoản; khách vãng lai: chỉ dùng khi người khác nhận hộ)
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _notesController = TextEditingController();
+
+  // Khách chưa đăng nhập: thông tin người đặt (thay cho thông tin tài khoản), giống trang thanh toán Web
+  final _buyerNameController = TextEditingController();
+  final _buyerPhoneController = TextEditingController();
+  bool _otherRecipient = false;
 
   String _paymentMethod = 'COD'; // 'COD' hoặc 'Banking'
   DateTime _pickupTime = OpeningHours.nextValid(DateTime.now().add(const Duration(minutes: 45)));
@@ -200,7 +236,59 @@ class _CheckoutModalState extends ConsumerState<CheckoutModal> {
     _nameController.dispose();
     _phoneController.dispose();
     _notesController.dispose();
+    _buyerNameController.dispose();
+    _buyerPhoneController.dispose();
     super.dispose();
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(backgroundColor: Colors.red.shade700, content: Text(message)),
+    );
+  }
+
+  /// Đăng nhập ngay trong lúc đặt bánh. Giỏ tạm được đẩy lên tài khoản và gộp với giỏ đã có trên server
+  /// nên tổng tiền có thể đổi: đóng màn này để khách xem lại giỏ rồi đặt tiếp bằng tài khoản.
+  Future<void> _loginFromCheckout({String? phone}) async {
+    final loggedIn = await LoginModal.show(context, phone: phone);
+    if (loggedIn != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Đã đăng nhập. Các món trong giỏ được giữ nguyên, bạn kiểm tra lại giỏ rồi đặt bánh nhé'),
+        duration: Duration(seconds: 4),
+      ),
+    );
+  }
+
+  /// SĐT khách vãng lai nhập đã có tài khoản: mời đăng nhập (giống Web)
+  Future<void> _showAccountExistsDialog(String message, String phone) async {
+    final goLogin = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        icon: const Icon(Icons.lock_outline_rounded, color: AppColors.primary, size: 40),
+        title: const Text('Số điện thoại đã có tài khoản', textAlign: TextAlign.center),
+        content: Text(
+          '$message\n\nCác món trong giỏ sẽ được giữ nguyên sau khi đăng nhập.',
+          textAlign: TextAlign.center,
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Để sau', style: TextStyle(color: AppColors.textSecondary)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, elevation: 0),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: const Text('Đăng nhập', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+    if (goLogin == true && mounted) await _loginFromCheckout(phone: phone);
   }
 
   String _formatWeekday(DateTime dt) {
@@ -371,32 +459,39 @@ class _CheckoutModalState extends ConsumerState<CheckoutModal> {
   }
 
   Future<void> _handleConfirmOrder() async {
-    final auth = ref.read(authProvider);
-    if (!auth.isAuthenticated) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Vui lòng đăng nhập trước khi tiến hành đặt bánh'),
-          duration: Duration(seconds: 2),
-        ),
-      );
-      final loggedIn = await LoginModal.show(context);
-      if (loggedIn != true || !mounted) return;
+    // Không bắt đăng nhập (giống Web): khách vãng lai nhập thông tin người đặt thay cho tài khoản
+    final isGuest = !ref.read(authProvider).isAuthenticated;
+    String? buyerName;
+    String? buyerPhone;
+    if (isGuest) {
+      buyerName = _buyerNameController.text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).join(' ');
+      buyerPhone = _normalizePhone(_buyerPhoneController.text);
+      if (buyerName.length < 2) {
+        _showError('Vui lòng nhập họ tên của bạn (người đặt bánh, ít nhất 2 ký tự)');
+        return;
+      }
+      if (!_phonePattern.hasMatch(buyerPhone)) {
+        _showError('Số điện thoại của bạn phải gồm đúng 10 chữ số và bắt đầu bằng 0');
+        return;
+      }
     }
 
-    final name = _nameController.text.trim();
-    final phone = _phoneController.text.trim();
+    // Khách vãng lai tự nhận bánh: người nhận chính là người đặt
+    final useBuyerAsRecipient = isGuest && !_otherRecipient;
+    final name = useBuyerAsRecipient ? buyerName! : _nameController.text.trim();
+    final phone = useBuyerAsRecipient ? buyerPhone! : _normalizePhone(_phoneController.text);
 
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng nhập họ tên người nhận bánh')),
-      );
+      _showError(isGuest ? 'Vui lòng nhập họ tên người nhận bánh hộ' : 'Vui lòng nhập họ tên người nhận bánh');
       return;
     }
 
     if (phone.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng nhập số điện thoại liên hệ nhận bánh')),
-      );
+      _showError('Vui lòng nhập số điện thoại liên hệ nhận bánh');
+      return;
+    }
+    if (isGuest && !_phonePattern.hasMatch(phone)) {
+      _showError('Số điện thoại người nhận phải gồm đúng 10 chữ số và bắt đầu bằng 0');
       return;
     }
 
@@ -418,7 +513,9 @@ class _CheckoutModalState extends ConsumerState<CheckoutModal> {
             pickupTime: _pickupTime,
             paymentMethod: _paymentMethod,
             notes: notes.isNotEmpty ? notes : null,
-            promotionId: _selectedPromotion?.promotionId,
+            voucherCode: _selectedPromotion?.promotionCode,
+            customerName: buyerName,
+            customerPhone: buyerPhone,
           );
       if (!mounted) return;
 
@@ -430,12 +527,17 @@ class _CheckoutModalState extends ConsumerState<CheckoutModal> {
         'payment_method': _paymentMethod,
         'final_amount': order.finalCost,
         'discount_amount': order.totalCost - order.finalCost,
+        // Khách vãng lai: SĐT người đặt, để màn thành công hướng dẫn đăng ký theo dõi đơn
+        'guest_phone': buyerPhone,
       });
     } on ApiException catch (e) {
       if (mounted && e.isOutOfStock) {
         // Bánh vừa được khách khác mua trước: báo hết hàng thay vì báo lỗi, và tải lại giỏ để thấy tồn kho mới
+        // (giỏ tạm của khách vãng lai đã có tồn kho mới qua realtime)
         ref.read(cartProvider.notifier).fetchCart();
         await _showOutOfStockDialog(e.message);
+      } else if (mounted && e.code == 'ACCOUNT_EXISTS' && buyerPhone != null) {
+        await _showAccountExistsDialog(e.message, buyerPhone);
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -468,8 +570,34 @@ class _CheckoutModalState extends ConsumerState<CheckoutModal> {
     );
   }
 
+  Widget _inputField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    String? hint,
+    bool phone = false,
+    int? maxLength,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: phone ? TextInputType.phone : TextInputType.name,
+      textCapitalization: phone ? TextCapitalization.none : TextCapitalization.words,
+      maxLength: phone ? 11 : maxLength,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        counterText: '',
+        prefixIcon: Icon(icon),
+        filled: true,
+        fillColor: AppColors.surfaceVariant,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isGuest = !ref.watch(authProvider).isAuthenticated;
     return Container(
       height: MediaQuery.of(context).size.height * 0.88,
       decoration: const BoxDecoration(
@@ -714,6 +842,7 @@ class _CheckoutModalState extends ConsumerState<CheckoutModal> {
                       orderTotal: widget.totalAmount,
                       selectedPromotion: _selectedPromotion,
                     );
+                    if (!mounted) return;
                     setState(() => _selectedPromotion = picked);
                   },
                   borderRadius: BorderRadius.circular(12),
@@ -793,35 +922,63 @@ class _CheckoutModalState extends ConsumerState<CheckoutModal> {
                 ),
                 const SizedBox(height: 22),
 
-                // 4. THÔNG TIN LIÊN HỆ NGƯỜI NHẬN
-                const Text(
-                  '4. Thông tin người nhận bánh',
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.navy),
+                // 4. THÔNG TIN NGƯỜI ĐẶT (khách vãng lai) & NGƯỜI NHẬN
+                Text(
+                  isGuest ? '4. Thông tin người đặt & nhận bánh' : '4. Thông tin người nhận bánh',
+                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: AppColors.navy),
                 ),
                 const SizedBox(height: 10),
-                TextField(
-                  controller: _nameController,
-                  decoration: InputDecoration(
-                    labelText: 'Họ tên người nhận',
-                    prefixIcon: const Icon(Icons.person_outline),
-                    filled: true,
-                    fillColor: AppColors.surfaceVariant,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                if (isGuest) ...[
+                  _GuestNotice(onLogin: () => _loginFromCheckout()),
+                  const SizedBox(height: 10),
+                  _inputField(
+                    controller: _buyerNameController,
+                    label: 'Họ tên của bạn *',
+                    hint: 'VD: Nguyễn Văn An',
+                    icon: Icons.person_outline,
+                    maxLength: 100,
                   ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(
-                    labelText: 'Số điện thoại nhận bánh',
-                    prefixIcon: const Icon(Icons.phone_outlined),
-                    filled: true,
-                    fillColor: AppColors.surfaceVariant,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                  const SizedBox(height: 10),
+                  _inputField(
+                    controller: _buyerPhoneController,
+                    label: 'Số điện thoại của bạn *',
+                    hint: 'VD: 0912345678',
+                    icon: Icons.phone_outlined,
+                    phone: true,
                   ),
-                ),
-                const SizedBox(height: 10),
+                  CheckboxListTile(
+                    value: _otherRecipient,
+                    onChanged: (v) => setState(() => _otherRecipient = v ?? false),
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    activeColor: AppColors.primary,
+                    title: const Text(
+                      'Người khác nhận bánh hộ',
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.navy),
+                    ),
+                    subtitle: const Text(
+                      'Nhập họ tên & SĐT người sẽ tới quầy nhận bánh',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                    ),
+                  ),
+                ],
+                if (!isGuest || _otherRecipient) ...[
+                  _inputField(
+                    controller: _nameController,
+                    label: isGuest ? 'Họ tên người nhận hộ' : 'Họ tên người nhận',
+                    icon: Icons.person_outline,
+                    maxLength: 100,
+                  ),
+                  const SizedBox(height: 10),
+                  _inputField(
+                    controller: _phoneController,
+                    label: isGuest ? 'Số điện thoại người nhận hộ' : 'Số điện thoại nhận bánh',
+                    icon: Icons.phone_outlined,
+                    phone: true,
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 TextField(
                   controller: _notesController,
                   maxLines: 2,
@@ -884,6 +1041,24 @@ class _CheckoutModalState extends ConsumerState<CheckoutModal> {
                   ),
                   const SizedBox(height: 6),
                 ],
+                Builder(builder: (context) {
+                  // Giá các món đã là giá sau khuyến mãi bánh, dòng này chỉ để khách biết đã tiết kiệm bao nhiêu
+                  final dealSavings = ref.watch(cartProvider).fold<double>(0, (sum, i) => sum + i.dealSavings);
+                  if (dealSavings <= 0) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Đã tiết kiệm nhờ khuyến mãi bánh:', style: TextStyle(fontSize: 12.5, color: dealColor)),
+                        Text(
+                          AppTheme.formatCurrency(dealSavings),
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: dealColor),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -1021,6 +1196,43 @@ class _CheckoutModalState extends ConsumerState<CheckoutModal> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Nhắc khách vãng lai: đặt được không cần tài khoản, đăng nhập để dùng thông tin đã lưu & theo dõi đơn
+class _GuestNotice extends StatelessWidget {
+  final VoidCallback onLogin;
+  const _GuestNotice({required this.onLogin});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF3C7),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline_rounded, color: Color(0xFFD97706), size: 18),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'Bạn đang đặt bánh không cần tài khoản. Đăng nhập để dùng thông tin đã lưu và theo dõi đơn hàng.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF92400E), height: 1.35),
+            ),
+          ),
+          TextButton(
+            onPressed: onLogin,
+            style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+            child: const Text(
+              'Đăng nhập',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.primary),
+            ),
+          ),
+        ],
       ),
     );
   }

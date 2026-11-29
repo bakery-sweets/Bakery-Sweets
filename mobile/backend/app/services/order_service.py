@@ -4,15 +4,16 @@ from datetime import datetime, timedelta, timezone, time
 from decimal import Decimal
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
+from app.core.exceptions import AccountExistsError, BadRequestError, ForbiddenError, NotFoundError
 from thesweets_common.models.user import User
 from thesweets_common.models.order import Order, OrderDetail, OrderStatusLog, Cart, PAYMENT_METHODS
 from thesweets_common.models.product import ProductSize
-from thesweets_common.models.promotion import OrderPromotion
 from thesweets_common.pricing import PriceBook, release_single_use_voucher
 from thesweets_common.order_code import generate_order_code
 from thesweets_common.models.notification import Notification
-from app.schemas.order import OrderCreate, OrderOut, OrderDetailOut, OrderStatusLogOut
+from app.schemas.order import OrderCreate, GuestOrderCreate, OrderOut, OrderDetailOut, OrderStatusLogOut
+from app.services.auth_service import WALK_IN_PHONE, is_guest_account
+from app.services.customer_account_service import get_or_create_customer, split_full_name
 from app.services.product_service import ProductService
 from app.services.promotion_service import PromotionService
 from app.services.realtime_service import RealtimeService
@@ -35,6 +36,8 @@ NOTES_MAX_LENGTH = 200
 NOTES_MAX_WORDS = 50
 NOTE_MAX_WORD_LENGTH = 25
 MAX_QUANTITY_PER_LINE = 999
+# Khách không đăng nhập: tối đa số đơn đang chờ xác nhận trên 1 SĐT, chặn đặt đơn rác hàng loạt (giống Web)
+GUEST_MAX_PENDING_ORDERS = 3
 
 
 def _check_note(text: Optional[str], label: str) -> Optional[str]:
@@ -143,6 +146,7 @@ class OrderService:
                 changed_by=log.changed_by,
             ))
 
+        voucher = o.single_use_voucher
         return OrderOut(
             order_id=o.order_id,
             order_code=o.order_code,
@@ -152,6 +156,8 @@ class OrderService:
             pickup_time=o.pickup_time,
             notes=o.notes,
             promotion_id=o.promotion_id,
+            promotion_code=o.promotion.promotion_code if o.promotion else (voucher.code if voucher else None),
+            voucher_code=voucher.code if voucher else None,
             discount_amount=o.discount_amount,
             total_quantity=o.total_quantity,
             total_cost=o.total_cost,
@@ -170,6 +176,8 @@ class OrderService:
             joinedload(Order.details).joinedload(OrderDetail.product),
             joinedload(Order.details).joinedload(OrderDetail.size),
             joinedload(Order.status_logs),
+            joinedload(Order.promotion),
+            joinedload(Order.single_use_voucher),
         )
 
     @staticmethod
@@ -202,7 +210,65 @@ class OrderService:
 
     @staticmethod
     def create_order(db: Session, user: User, req: OrderCreate) -> OrderOut:
-        customer_id = user.customer.customer_id
+        return OrderService._create_order(
+            db, user.customer.customer_id, req,
+            changed_by=user.user_name,
+            log_note="Đơn hàng được đặt thành công, chờ xác nhận",
+            notify_phone=user.phone,
+        )
+
+    @staticmethod
+    def create_guest_order(db: Session, req: GuestOrderCreate) -> OrderOut:
+        """
+        Đặt hàng không đăng nhập (cùng luật với Web: ClientOrderService.create_guest_order).
+        Đơn được gắn với tài khoản ẩn theo SĐT người đặt; khách đăng ký bằng đúng SĐT này sau sẽ thấy lại các đơn.
+        """
+        name = " ".join((req.customer_name or "").split())
+        if len(name) < 2:
+            raise BadRequestError("Vui lòng nhập họ tên của bạn (ít nhất 2 ký tự)")
+        if len(name) > 100:
+            raise BadRequestError("Họ tên không được vượt quá 100 ký tự")
+        phone = re.sub(r"\s+", "", req.customer_phone or "")
+        if not PHONE_PATTERN.match(phone):
+            raise BadRequestError("Số điện thoại của bạn phải gồm đúng 10 chữ số và bắt đầu bằng 0")
+        if phone == WALK_IN_PHONE:
+            raise BadRequestError("Số điện thoại không hợp lệ")
+
+        user = db.query(User).filter(User.phone == phone).first()
+        # SĐT đã có tài khoản thật: bắt đăng nhập để không ai đặt đơn dưới tên tài khoản của người khác
+        if user and not is_guest_account(user):
+            raise AccountExistsError("Số điện thoại này đã có tài khoản. Vui lòng đăng nhập để đặt bánh")
+        if user and user.status == "locked":
+            raise BadRequestError("Số điện thoại này hiện không thể đặt hàng online, vui lòng liên hệ cửa hàng")
+
+        customer, _ = get_or_create_customer(db, phone, name)
+        # Hồ sơ ẩn chưa có chủ: lấy tên khách vừa nhập để lịch sử đơn hiện đúng người đặt
+        first_name, last_name = split_full_name(name)
+        if (customer.first_name, customer.last_name) != (first_name, last_name):
+            customer.first_name, customer.last_name = first_name, last_name
+        pending = db.query(Order).filter(Order.customer_id == customer.customer_id, Order.status == "Pending").count()
+        if pending >= GUEST_MAX_PENDING_ORDERS:
+            raise BadRequestError(
+                f"Số điện thoại này đang có {pending} đơn chờ xác nhận. "
+                "Vui lòng chờ tiệm xác nhận hoặc gọi cho cửa hàng trước khi đặt thêm",
+            )
+        # Khách chưa có phiên đăng nhập trên App: không gửi thông báo / sự kiện riêng cho khách (giống Web)
+        return OrderService._create_order(
+            db, customer.customer_id, req,
+            changed_by="Hệ thống",
+            log_note="Khách hàng tạo đơn hàng mới (đặt không cần đăng nhập trên App)",
+            notify_phone=None,
+        )
+
+    @staticmethod
+    def _create_order(
+        db: Session,
+        customer_id: int,
+        req: OrderCreate,
+        changed_by: str,
+        log_note: str,
+        notify_phone: Optional[str],
+    ) -> OrderOut:
         if not req.items:
             raise BadRequestError("Đơn hàng phải có ít nhất 1 sản phẩm bánh")
         recipient_name, recipient_phone, notes = _validate_order_request(req)
@@ -239,9 +305,13 @@ class OrderService:
                 "note": "; ".join(line["notes"]) or None,
             })
 
-        discount_amount = Decimal("0.0")
-        if req.promotion_id:
-            discount_amount = PromotionService.calculate_discount(db, req.promotion_id, customer_id, total_cost)
+        # Áp mã giảm giá (mã dùng 1 lần được khóa dòng tới khi commit), cùng luật với Web
+        applied = None
+        if req.voucher_code and req.voucher_code.strip():
+            applied = PromotionService.resolve_voucher(db, req.voucher_code, total_cost, customer_id, lock=True)
+        elif req.promotion_id:
+            applied = PromotionService.resolve_by_promotion_id(db, req.promotion_id, customer_id, total_cost)
+        discount_amount = applied.discount_amount if applied else Decimal("0.0")
 
         final_cost = max(total_cost - discount_amount, Decimal("0.0"))
         # Cùng dạng mã với đơn đặt trên Web (DH + 6 ký tự hex), có kiểm tra trùng
@@ -254,7 +324,7 @@ class OrderService:
             recipient_phone=recipient_phone,
             pickup_time=pickup_time,
             notes=notes,
-            promotion_id=req.promotion_id,
+            promotion_id=applied.promotion_id if applied else None,
             discount_amount=discount_amount,
             total_quantity=total_quantity,
             total_cost=total_cost,
@@ -270,20 +340,15 @@ class OrderService:
         for item in items_to_save:
             db.add(OrderDetail(order_id=new_order.order_id, **item))
 
-        # Lưu voucher đã áp dụng vào bảng order_promotions (Web cũng ghi bảng này)
-        if req.promotion_id:
-            db.add(OrderPromotion(
-                order_id=new_order.order_id,
-                promotion_id=req.promotion_id,
-                discount_amount=discount_amount,
-            ))
+        # Ghi nhận mã: chương trình KM -> order_promotions; mã dùng 1 lần -> chuyển sang "Đã dùng"
+        PromotionService.redeem(db, applied, new_order, customer_id)
 
         db.add(OrderStatusLog(
             order_id=new_order.order_id,
-            changed_by=user.user_name,
+            changed_by=changed_by,
             old_status=None,
             new_status="Pending",
-            note="Đơn hàng được đặt thành công, chờ xác nhận",
+            note=log_note,
         ))
 
         # Xóa các món đã đặt khỏi giỏ hàng
@@ -294,25 +359,28 @@ class OrderService:
                 Cart.size_id == item["size_id"]
             ).delete()
 
-        notif = Notification(
-            phone=user.phone,
-            title="Đặt hàng thành công",
-            message=f"Đơn hàng #{order_code} đã được tiếp nhận và đang chờ xác nhận.",
-            type="order",
-            reference_id=new_order.order_id,
-        )
-        db.add(notif)
+        notif = None
+        if notify_phone:
+            notif = Notification(
+                phone=notify_phone,
+                title="Đặt hàng thành công",
+                message=f"Đơn hàng #{order_code} đã được tiếp nhận và đang chờ xác nhận.",
+                type="order",
+                reference_id=new_order.order_id,
+            )
+            db.add(notif)
         db.commit()
         db.refresh(new_order)
 
         ordered_pairs = [(item["product_id"], item["size_id"]) for item in items_to_save]
-        RealtimeService.to_user(user.phone, "new_notification", {
-            "title": notif.title,
-            "message": notif.message,
-            "order_id": new_order.order_id,
-            "order_code": order_code,
-        })
-        RealtimeService.to_user(user.phone, "cart_updated")
+        if notify_phone and notif:
+            RealtimeService.to_user(notify_phone, "new_notification", {
+                "title": notif.title,
+                "message": notif.message,
+                "order_id": new_order.order_id,
+                "order_code": order_code,
+            })
+            RealtimeService.to_user(notify_phone, "cart_updated")
         RealtimeService.to_staff("new_order", {
             "order_id": new_order.order_id,
             "order_code": order_code,

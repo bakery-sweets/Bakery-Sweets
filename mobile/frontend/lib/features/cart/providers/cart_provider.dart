@@ -118,6 +118,8 @@ class CartNotifier extends Notifier<List<CartItemModel>> {
           sizeId: size.sizeId,
           sizeName: size.sizeName,
           price: size.price,
+          originalPrice: size.isDiscounted ? size.originalPrice : null,
+          discountPercentage: size.isDiscounted ? size.discountPercentage : null,
           quantity: quantity,
           stockQuantity: size.stockQuantity,
         ),
@@ -199,6 +201,9 @@ class CartNotifier extends Notifier<List<CartItemModel>> {
           item,
     ];
   }
+
+  /// Dọn giỏ tạm trong App (khách chưa đăng nhập vừa đặt bánh xong), không gọi server
+  void clearLocal() => state = [];
 
   Future<void> clearCart() async {
     if (_isLoggedIn) {

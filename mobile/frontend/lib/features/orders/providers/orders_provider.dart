@@ -82,28 +82,38 @@ class OrdersNotifier extends Notifier<OrdersState> {
     }
   }
 
-  /// Đặt đơn từ các món đang có trong giỏ; trả về đơn vừa tạo, lỗi thì ném [ApiException]
+  /// Đặt đơn từ các món đang có trong giỏ; trả về đơn vừa tạo, lỗi thì ném [ApiException].
+  /// Chưa đăng nhập thì đặt không cần tài khoản (giống Web): gửi kèm họ tên & SĐT người đặt
+  /// ([customerName], [customerPhone]); SĐT đã có tài khoản thì server báo lỗi mã `ACCOUNT_EXISTS`.
   Future<OrderModel> placeOrder({
     required String recipientName,
     required String recipientPhone,
     required DateTime pickupTime,
     required String paymentMethod,
     String? notes,
-    int? promotionId,
+    String? voucherCode,
+    String? customerName,
+    String? customerPhone,
   }) async {
     final cartItems = ref.read(cartProvider);
     if (cartItems.isEmpty) {
       throw const ApiException('Giỏ hàng đang trống');
     }
+    final isGuest = !ref.read(authProvider).isAuthenticated;
 
     try {
-      final response = await ApiClient().dio.post('/orders', data: {
+      final response = await ApiClient().dio.post(isGuest ? '/orders/guest' : '/orders', data: {
+        if (isGuest) ...{
+          'customer_name': customerName,
+          'customer_phone': customerPhone,
+        },
         'recipient_name': recipientName,
         'recipient_phone': recipientPhone,
         'pickup_time': pickupTime.toIso8601String(),
         'notes': notes,
         'payment_method': paymentMethod,
-        'promotion_id': promotionId,
+        // Mã chương trình hoặc mã dùng 1 lần, server tự nhận diện (giống Web)
+        'voucher_code': voucherCode,
         'items': [
           for (final item in cartItems)
             {
@@ -116,9 +126,15 @@ class OrdersNotifier extends Notifier<OrdersState> {
       });
       final order = OrderModel.fromJson(response.data as Map<String, dynamic>);
 
-      // Server đã tự xóa các món vừa đặt khỏi giỏ và tính thêm lượt dùng voucher
-      ref.read(cartProvider.notifier).fetchCart();
       ref.invalidate(promotionsProvider);
+      if (isGuest) {
+        // Khách chưa đăng nhập: giỏ tạm nằm trong App, đặt xong thì dọn (giống Web)
+        ref.read(cartProvider.notifier).clearLocal();
+        return order;
+      }
+      // Server đã tự xóa các món vừa đặt khỏi giỏ, tính thêm lượt dùng voucher / đánh dấu mã dùng 1 lần đã dùng
+      ref.read(cartProvider.notifier).fetchCart();
+      ref.invalidate(savedVouchersProvider);
       fetchOrders();
       return order;
     } catch (e) {
