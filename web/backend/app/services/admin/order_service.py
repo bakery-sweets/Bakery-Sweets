@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import List, Optional, Tuple
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session, selectinload
 from app.core.exceptions import BadRequestError
 # Khách chưa có tài khoản: tạo tài khoản ẩn theo SĐT, khách tự đăng ký sau sẽ nhận lại (xem app/core/guest_account.py)
@@ -60,8 +60,13 @@ class AdminOrderService:
             selectinload(Order.customer),
         )
         if status and status != "all":
+            #Gắn Where vào câu truy vấn: WHERE orders.status = status
             query = query.filter(Order.status == status)
-        return query.order_by(Order.order_id.desc()).all()
+        status_priority = case(
+            (Order.status.in_(ACTIVE_STATUSES), 0),
+            else_=1,
+        )
+        return query.order_by(status_priority.asc(), Order.order_id.desc()).all() #.all sau khi các câu lệnh SQL hoàn chỉnh thì sẽ được đưa xuống DB để trả dữ liệu
 
     @staticmethod
     def get_by_id(db: Session, order_id: int) -> Optional[Order]:
