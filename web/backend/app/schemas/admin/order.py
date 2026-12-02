@@ -1,5 +1,5 @@
 import re
-from typing import Optional, List, Literal
+from typing import Optional, List, Literal, Union
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 from datetime import datetime
@@ -168,3 +168,32 @@ class AdminVoucherCheckOut(BaseModel):
     description: Optional[str] = None
     discount_amount: Decimal
     final_amount: Decimal
+
+# ===== Tìm kiếm nâng cao đơn hàng (AND / OR / =, >, <, chứa...) =====
+OrderSearchField = Literal[
+    "keyword",                                                          # mã đơn / tên / SĐT người nhận
+    "order_code", "recipient_name", "recipient_phone", "product_name",  # chữ
+    "status", "payment_method", "payment_status",                       # giá trị cố định
+    "final_cost", "total_quantity",                                     # số
+    "order_date", "pickup_time",                                        # ngày (YYYY-MM-DD)
+]
+# "in": thuộc một trong các giá trị (VD: trạng thái Hoàn tất HOẶC Đang chuẩn bị), value là danh sách
+OrderSearchOp = Literal["=", "!=", "contains", "not_contains", "starts_with", ">", ">=", "<", "<=", "in"]
+
+class OrderSearchCondition(BaseModel):
+    # Cách nối với điều kiện đứng trước (bỏ qua ở điều kiện đầu tiên). AND được ưu tiên trước OR như trong SQL
+    join: Literal["and", "or"] = "and"
+    field: OrderSearchField
+    op: OrderSearchOp
+    value: Union[str, List[str]]
+
+    @field_validator("value")
+    @classmethod
+    def value_length(cls, v):
+        items = v if isinstance(v, list) else [v]
+        if len(items) > 20 or any(len(x) > 255 for x in items):
+            raise ValueError("Giá trị tìm kiếm quá dài")
+        return v
+
+class OrderSearchIn(BaseModel):
+    conditions: List[OrderSearchCondition] = Field(..., min_length=1, max_length=10)

@@ -13,6 +13,7 @@ export const homePathFor = (role) => (role === "staff" ? "/admin/orders" : "/adm
 export const NAV_ITEMS = [
   { to: "/admin", label: "Tổng Quan", icon: "grid-outline", end: true, roles: ADMIN_ONLY },
   { to: "/admin/products", label: "Danh Mục Bánh", icon: "book-outline", roles: ADMIN_ONLY },
+  { to: "/admin/categories", label: "Loại Bánh", icon: "layers-outline", roles: ADMIN_ONLY },
   { to: "/admin/orders", label: "Quản Lý Đơn Hàng", icon: "receipt-outline", roles: BACKOFFICE_ROLES },
   { to: "/admin/imports", label: "Phiếu Nhập Hàng", icon: "cube-outline", roles: ADMIN_ONLY },
   { to: "/admin/vouchers", label: "Voucher & Khuyến Mãi", icon: "pricetags-outline", roles: ADMIN_ONLY },

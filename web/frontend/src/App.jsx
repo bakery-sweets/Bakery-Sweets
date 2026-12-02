@@ -17,6 +17,7 @@ import AdminLayout from "./admin/layouts/AdminLayout";
 import Dashboard from "./admin/pages/Dashboard";
 import ProductList from "./admin/pages/ProductList";
 import ProductForm from "./admin/pages/ProductForm";
+import CategoryList from "./admin/pages/CategoryList";
 import OrderList from "./admin/pages/OrderList";
 import UserList from "./admin/pages/UserList";
 import Statistical from "./admin/pages/Statistical";
@@ -59,6 +60,7 @@ function App() {
               <Route path="products" element={<ProductList />} />
               <Route path="products/add" element={<ProductForm />} />
               <Route path="products/edit/:id" element={<ProductForm />} />
+              <Route path="categories" element={<CategoryList />} />
               <Route path="imports" element={<ImportReceiptList />} />
               {/* Voucher chương trình, mã dùng 1 lần & khuyến mãi sản phẩm gộp chung 1 trang, chọn tab bằng ?tab= */}
               <Route path="vouchers" element={<VoucherPage />} />

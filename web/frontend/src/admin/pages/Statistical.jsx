@@ -175,6 +175,52 @@ function PivotTable({ data, nameLabel, subLabel, countLabel, loading }) {
   );
 }
 
+const TOP_LIMITS = [5, 10];
+
+// Top N sản phẩm có tổng tiền bán cao nhất trong năm, mỗi cột một quý (API riêng, gom nhóm bằng SQL)
+function TopProductsByQuarter({ years }) {
+  const [year, setYear] = useState(years[0]);
+  const [limit, setLimit] = useState(5);
+  const [data, setData] = useState(null);
+  // Đang tải khi dữ liệu hiện có chưa phải của năm / top đang chọn
+  const [loadedKey, setLoadedKey] = useState("");
+  const key = `${year}-${limit}`;
+  const loading = loadedKey !== key;
+
+  useEffect(() => {
+    let ignore = false;
+    adminStatisticalApi
+      .getTopProductsByQuarter({ year, limit })
+      .then((res) => !ignore && setData(res.data))
+      .catch((err) => !ignore && popup.error(apiErrorMessage(err, "Không tải được top sản phẩm theo quý")))
+      .finally(() => !ignore && setLoadedKey(`${year}-${limit}`));
+    return () => {
+      ignore = true;
+    };
+  }, [year, limit]);
+
+  // Đưa về dạng bảng chéo để dùng lại PivotTable
+  const pivot = {
+    columns: [1, 2, 3, 4].map((q) => `Quý ${q}/${year}`),
+    rows: (data?.rows || []).map((r) => ({ name: r.product_name, sub: r.category, values: r.quarters, total: r.total, count: r.quantity })),
+    column_totals: data?.quarter_totals || [0, 0, 0, 0],
+    total: data?.total || 0,
+    count: (data?.rows || []).reduce((sum, r) => sum + r.quantity, 0),
+  };
+
+  return (
+    <Section
+      title={`Top ${limit} Sản Phẩm Theo 4 Quý Năm ${year}`}
+      subtitle="Sản phẩm có tổng tiền bán cả năm cao nhất, tách theo từng quý (chỉ tính hóa đơn đã hoàn tất)"
+      actions={<GroupTabs items={TOP_LIMITS.map((n) => ({ key: n, label: `Top ${n}` }))} value={limit} onChange={setLimit} />}
+    >
+      <YearFilter value={year} years={years} onChange={setYear} />
+      <PivotTable data={pivot} nameLabel="Sản phẩm" subLabel="Danh mục" countLabel="SL bán" loading={loading} />
+      <div className="report-note">Tiền bánh = đơn giá × số lượng trên hóa đơn (trước giảm giá voucher).</div>
+    </Section>
+  );
+}
+
 const TOP_PRODUCTS = 5;
 const percent = (v, total) => (total ? `${((v / total) * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%` : "0%");
 
@@ -261,18 +307,23 @@ const niceStep = (raw) => {
 };
 const MAX_X_LABELS = 16;
 
+const TOP_RANKS = [1, 2, 3];
+
+// Biểu đồ theo ngày / tháng / quý / năm: mỗi kỳ 3 cột là 3 sản phẩm có tiền bán cao nhất của kỳ đó.
+// Rê chuột (hoặc Tab) vào một kỳ để xem tên bánh, số lượng và tổng thu - chi của kỳ.
 function TrendChart({ rows, group, loading }) {
   const data = rows.map((r) => ({
     label: r.label,
     short: shortPeriod(group, r.label),
+    top: (r.top_products || []).map((p) => ({ ...p, amount: Number(p.amount) })),
     revenue: Number(r.revenue),
     expense: Number(r.expense),
     profit: Number(r.profit),
     invoices: r.invoice_count,
   }));
-  const max = Math.max(0, ...data.map((d) => Math.max(d.revenue, d.expense)));
+  const max = Math.max(0, ...data.flatMap((d) => d.top.map((p) => p.amount)));
   if (max === 0) {
-    return <div className="product-chart-empty">{loading ? "Đang tải..." : "Chưa có thu – chi trong khoảng thời gian này."}</div>;
+    return <div className="product-chart-empty">{loading ? "Đang tải..." : "Chưa bán được bánh nào trong khoảng thời gian này."}</div>;
   }
 
   const step = niceStep(max / 4);
@@ -285,8 +336,10 @@ function TrendChart({ rows, group, loading }) {
   return (
     <div className={`trend-chart ${loading ? "is-loading" : ""}`}>
       <div className="trend-legend">
-        <span><i className="trend-swatch thu" />Tổng thu</span>
-        <span><i className="trend-swatch chi" />Tổng chi</span>
+        {TOP_RANKS.map((n) => (
+          <span key={n}><i className={`trend-swatch top${n}`} />Top {n}</span>
+        ))}
+        <span className="trend-hint">Rê chuột vào cột để xem tên bánh</span>
       </div>
       <div className="trend-body">
         <div className="trend-yaxis">
@@ -295,7 +348,7 @@ function TrendChart({ rows, group, loading }) {
           ))}
         </div>
         <div className="trend-scroll">
-          <div className="trend-plot" style={{ minWidth: `${data.length * 30}px` }}>
+          <div className="trend-plot" style={{ minWidth: `${data.length * 36}px` }}>
             <div className="trend-grid">
               {ticks.map((t) => (
                 <span key={t} style={{ bottom: pct(t) }} />
@@ -304,12 +357,22 @@ function TrendChart({ rows, group, loading }) {
             {data.map((d, i) => (
               <div key={d.label} className="trend-col" tabIndex={0}>
                 <div className="trend-bars">
-                  <span className="trend-bar thu" style={{ height: pct(d.revenue) }} />
-                  <span className="trend-bar chi" style={{ height: pct(d.expense) }} />
+                  {TOP_RANKS.map((n) => {
+                    const p = d.top[n - 1];
+                    return <span key={n} className={`trend-bar top${n}`} style={{ height: p ? pct(p.amount) : 0 }} />;
+                  })}
                 </div>
                 <span className="trend-x">{i % every === 0 ? d.short : ""}</span>
                 <div className={`trend-tip ${i >= data.length / 2 ? "to-left" : ""}`} role="tooltip">
                   <b>{d.label}</b>
+                  {d.top.length === 0 && <span>Chưa bán được bánh nào</span>}
+                  {d.top.map((p, idx) => (
+                    <span key={p.name}>
+                      <i className={`trend-swatch top${idx + 1}`} />
+                      {p.name}: {money(p.amount)} ({p.quantity.toLocaleString("vi-VN")} cái)
+                    </span>
+                  ))}
+                  <hr />
                   <span><i className="trend-swatch thu" />Thu: {money(d.revenue)}</span>
                   <span><i className="trend-swatch chi" />Chi: {money(d.expense)}</span>
                   <span className={d.profit < 0 ? "neg" : ""}>Lợi nhuận: {money(d.profit)}</span>
@@ -562,8 +625,8 @@ export default function Statistical() {
 
         {/* b) Thu - chi - lợi nhuận theo ngày / tháng / quý / năm */}
         <Section
-          title={`Xu Hướng Thu – Chi Theo ${TIME_GROUPS.find((g) => g.key === filter.group_by).label}`}
-          subtitle={`Tổng thu = tổng tiền hóa đơn, tổng chi = tổng tiền phiếu nhập hàng, ${timeScopeText}`}
+          title={`Top 3 Sản Phẩm Bán Chạy Theo ${TIME_GROUPS.find((g) => g.key === filter.group_by).label}`}
+          subtitle={`Mỗi ${groupLabel(filter.group_by)} là 3 bánh có tiền bán cao nhất (đơn giá × số lượng); bảng số liệu có thêm tổng thu – chi, ${timeScopeText}`}
           actions={<GroupTabs items={TIME_GROUPS} value={filter.group_by} onChange={(key) => updateFilter({ group_by: key })} />}
         >
           {filter.group_by === "day" && (
@@ -594,10 +657,11 @@ export default function Statistical() {
                       <th className="num">Số phiếu nhập</th>
                       <th className="num">Tổng chi</th>
                       <th className="num">Lợi nhuận</th>
+                      <th>Top 3 sản phẩm</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {report.by_time.length === 0 && <EmptyRow colSpan={6} loading={loading} />}
+                    {report.by_time.length === 0 && <EmptyRow colSpan={7} loading={loading} />}
                     {report.by_time.map((r) => (
                       <tr key={r.label}>
                         <td style={{ fontWeight: "700", color: "#1e293b" }}>{r.label}</td>
@@ -606,6 +670,9 @@ export default function Statistical() {
                         <td className="num">{r.import_count}</td>
                         <td className="num">{money(r.expense)}</td>
                         <td className={`num ${Number(r.profit) < 0 ? "neg" : "strong"}`}>{money(r.profit)}</td>
+                        <td className="trend-top-cell">
+                          {r.top_products?.length ? r.top_products.map((p, idx) => `${idx + 1}. ${p.name}`).join(" · ") : "—"}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -618,6 +685,7 @@ export default function Statistical() {
                         <td className="num">{timeTotals.import_count}</td>
                         <td className="num">{money(timeTotals.expense)}</td>
                         <td className={`num ${timeTotals.profit < 0 ? "neg" : ""}`}>{money(timeTotals.profit)}</td>
+                        <td></td>
                       </tr>
                     </tfoot>
                   )}
@@ -626,6 +694,9 @@ export default function Statistical() {
             </div>
           )}
         </Section>
+
+        {/* f) Top N sản phẩm theo 4 quý của năm */}
+        <TopProductsByQuarter years={years} />
 
         {/* Các bảng thống kê chi tiết: ẩn mặc định, bấm nút để xem; dùng chung khoảng ngày và cách gom cột */}
         <div className="admin-card-box">

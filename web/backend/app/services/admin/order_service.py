@@ -55,9 +55,9 @@ STATUS_LABELS = {
 
 class AdminOrderService:
     @staticmethod
-    def get_all(db: Session, status: Optional[str] = None) -> List[Order]:
-        # Nạp sẵn các quan hệ dùng khi trả danh sách (chi tiết, log, voucher...) để tránh N+1 query
-        query = db.query(Order).options(
+    def list_query(db: Session):
+        """SELECT đơn hàng, nạp sẵn các quan hệ dùng khi trả danh sách (chi tiết, log, voucher...) để tránh N+1 query"""
+        return db.query(Order).options(
             selectinload(Order.details).selectinload(OrderDetail.product),
             selectinload(Order.details).selectinload(OrderDetail.size),
             selectinload(Order.status_logs),
@@ -66,6 +66,10 @@ class AdminOrderService:
             selectinload(Order.single_use_voucher),
             selectinload(Order.customer),
         )
+
+    @staticmethod
+    def get_all(db: Session, status: Optional[str] = None) -> List[Order]:
+        query = AdminOrderService.list_query(db)
         if status and status != "all":
             #Gắn Where vào câu truy vấn: WHERE orders.status = status
             query = query.filter(Order.status == status)

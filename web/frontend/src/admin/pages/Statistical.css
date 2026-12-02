@@ -396,6 +396,10 @@
   --trend-h: 240px;
   --trend-thu: #de5d7c;
   --trend-chi: #5b8def;
+  /* Màu cột theo hạng sản phẩm trong kỳ */
+  --trend-top1: #de5d7c;
+  --trend-top2: #f2a65a;
+  --trend-top3: #5b8def;
   transition: opacity 0.2s;
 }
 
@@ -432,6 +436,41 @@
 
 .trend-swatch.chi {
   background: var(--trend-chi);
+}
+
+.trend-swatch.top1,
+.trend-bar.top1 {
+  background: var(--trend-top1);
+}
+
+.trend-swatch.top2,
+.trend-bar.top2 {
+  background: var(--trend-top2);
+}
+
+.trend-swatch.top3,
+.trend-bar.top3 {
+  background: var(--trend-top3);
+}
+
+.trend-legend .trend-hint {
+  margin-left: auto;
+  font-weight: 500;
+  color: #94a3b8;
+}
+
+.trend-tip hr {
+  width: 100%;
+  margin: 4px 0;
+  border: none;
+  border-top: 1px solid rgba(241, 245, 249, 0.2);
+}
+
+.trend-top-cell {
+  font-size: 12px;
+  color: #475569;
+  white-space: normal;
+  min-width: 220px;
 }
 
 .trend-body {

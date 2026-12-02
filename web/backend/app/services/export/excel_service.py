@@ -1,4 +1,5 @@
 import io
+from copy import copy
 from datetime import datetime
 from typing import Callable, List, Optional, Sequence
 
@@ -40,6 +41,22 @@ KIND_FORMATS = {"text": None, "int": INTEGER, "money": MONEY}
 
 def _font(size: float = 11, bold: bool = False, color: str = INK, italic: bool = False) -> Font:
     return Font(name="Calibri", size=size, bold=bold, color=color, italic=italic)
+
+def _styled(cell, key: tuple, make: Callable[[], dict]):
+    """
+    Gán style cho ô, dùng lại style đã tạo của cùng `key` trong workbook.
+    openpyxl tính hash đối tượng style mỗi lần gán nên gán font / fill / border cho hàng chục nghìn ô rất chậm;
+    chép thẳng bộ style (StyleArray) của ô đầu tiên cùng kiểu thì nhanh hơn nhiều mà kết quả y hệt.
+    """
+    cache = cell.parent.parent.__dict__.setdefault("_sweets_style_cache", {})
+    style = cache.get(key)
+    if style is None:
+        # Chỉ tạo đối tượng style khi gặp kiểu ô mới
+        for name, value in make().items():
+            setattr(cell, name, value)
+        cache[key] = copy(cell._style)
+    else:
+        cell._style = copy(style)
 
 def _widths(ws: Worksheet, widths: Sequence[float]):
     for i, w in enumerate(widths, start=1):
@@ -91,12 +108,15 @@ def _table(
         for c, value in enumerate(values, start=1):
             cell = ws.cell(row=r, column=c, value=value)
             fmt = formats[c - 1]
-            if fmt:
-                cell.number_format = fmt
-            cell.font = _font(10.5, bold=is_hl, color=PINK if is_hl and c <= 2 else INK)
-            cell.fill = SOFT_FILL if is_hl else (ZEBRA_FILL if i % 2 else PatternFill())
-            cell.border = Border(bottom=THIN)
-            cell.alignment = Alignment(vertical="center", horizontal="right" if fmt else "left", wrap_text=fmt is None)
+            pink = is_hl and c <= 2
+            zebra = bool(i % 2)
+            _styled(cell, ("table-cell", fmt, is_hl, pink, zebra), lambda: dict(
+                number_format=fmt or "General",
+                font=_font(10.5, bold=is_hl, color=PINK if pink else INK),
+                fill=SOFT_FILL if is_hl else (ZEBRA_FILL if zebra else PatternFill()),
+                border=Border(bottom=THIN),
+                alignment=Alignment(vertical="center", horizontal="right" if fmt else "left", wrap_text=fmt is None),
+            ))
     last = first + len(rows) - 1
 
     if total is not None:

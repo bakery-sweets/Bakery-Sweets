@@ -32,6 +32,13 @@ class ReportSummaryOut(BaseModel):
     expense: Decimal            # Tổng tiền phiếu nhập hàng (tổng chi)
     profit: Decimal
 
+class PeriodProductOut(BaseModel):
+    """Một sản phẩm bán chạy trong một kỳ (dùng cho biểu đồ top 3 theo kỳ)"""
+    name: str
+    category: str
+    quantity: int
+    amount: Decimal             # Tiền bánh = đơn giá x số lượng (trước giảm giá voucher)
+
 class TimeRowOut(BaseModel):
     """Một dòng của bảng thu - chi theo ngày / tháng / quý / năm"""
     label: str
@@ -40,6 +47,7 @@ class TimeRowOut(BaseModel):
     import_count: int
     expense: Decimal
     profit: Decimal
+    top_products: List[PeriodProductOut] = []   # Tối đa TOP_PER_PERIOD sản phẩm bán chạy nhất của kỳ, giảm dần theo tiền
 
 class ProductSaleOut(BaseModel):
     """Doanh thu một sản phẩm trong khoảng ngày lọc (dùng cho biểu đồ)"""
@@ -82,3 +90,19 @@ class RevenueReportOut(BaseModel):
     by_staff: PivotTableOut
     by_customer: PivotTableOut
     by_product: PivotTableOut
+
+class QuarterProductRowOut(BaseModel):
+    """Một sản phẩm trong bảng top N: tiền bán theo từng quý của năm"""
+    product_id: int
+    product_name: str
+    category: str
+    quantity: int               # Tổng số lượng bán trong năm
+    quarters: List[Decimal]     # Đúng 4 phần tử: Q1, Q2, Q3, Q4
+    total: Decimal
+
+class TopProductsByQuarterOut(BaseModel):
+    year: int
+    limit: int
+    rows: List[QuarterProductRowOut]   # Giảm dần theo tổng tiền cả năm
+    quarter_totals: List[Decimal]      # Tổng từng quý của các sản phẩm trong top
+    total: Decimal

@@ -3,6 +3,8 @@ import { flushSync } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import AdminHeader from "../components/AdminHeader";
 import CreateOrderModal, { WALK_IN_PHONE } from "../components/CreateOrderModal";
+import AdvancedOrderFilter from "../components/AdvancedOrderFilter";
+import { EMPTY_FILTERS } from "../components/orderFilters";
 import { adminOrdersApi } from "../../api/admin";
 import { formatVND, formatDateTime, apiErrorMessage, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS } from "../../utils/format";
 import popup from "../../utils/popup";
@@ -132,6 +134,10 @@ function StatusStepper({ status }) {
 export default function OrderList() {
   const [activeTab, setActiveTab] = useState("all");
   const [search, setSearch] = useState("");
+  // Lọc nâng cao: lựa chọn trên thanh lọc + kết quả backend trả về ({ ids: Set<order_id>, summary }, null là không lọc)
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [advanced, setAdvanced] = useState(null);
+  const [showFilter, setShowFilter] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [selectedOrder, setSelectedOrder] = useState(null);
@@ -391,15 +397,17 @@ export default function OrderList() {
   };
 
   const query = normalize(search.trim().replace(/^#/, ""));
+  // Đang lọc nâng cao: chỉ giữ các đơn backend trả về (trạng thái vẫn cập nhật theo danh sách mới nhất)
+  const baseOrders = advanced ? orders.filter((o) => advanced.ids.has(o.order_id)) : orders;
   const searched = query
-    ? orders.filter(
+    ? baseOrders.filter(
       (o) =>
         normalize(o.order_code).includes(query) ||
         normalize(o.recipient_name).includes(query) ||
         (o.recipient_phone || "").includes(query.replace(/\s+/g, "")) ||
         (o.customer_phone || "").includes(query.replace(/\s+/g, ""))
     )
-    : orders;
+    : baseOrders;
   //đếm số lượng tab
   const countFor = (key) => (key === "all" ? searched.length : searched.filter((o) => o.status === key).length);
   // Lọc theo tab đang chọn
@@ -463,6 +471,17 @@ export default function OrderList() {
       return <EmptyState icon="receipt-outline" title="Chưa có đơn hàng nào" text="Đơn hàng mới sẽ xuất hiện ở đây khi khách đặt bánh." />;
     }
     const tabLabel = TABS.find((t) => t.key === activeTab)?.label;
+    if (advanced && !query) {
+      return (
+        <EmptyState
+          icon="funnel-outline"
+          title="Không có đơn nào khớp bộ lọc"
+          text={`${advanced.summary}${activeTab !== "all" ? ` (trong mục "${tabLabel}")` : ""}.`}
+          actionLabel="Bỏ lọc"
+          onAction={() => setFilters(EMPTY_FILTERS)}
+        />
+      );
+    }
     if (query) {
       return (
         <EmptyState
@@ -552,6 +571,15 @@ export default function OrderList() {
                 </button>
               )}
             </div>
+            <button
+              type="button"
+              className={showFilter || advanced ? "btn-pill-primary" : "btn-pill-outline"}
+              onClick={() => setShowFilter((v) => !v)}
+              aria-expanded={showFilter}
+            >
+              <ion-icon name="options-outline"></ion-icon>
+              <span>Lọc nâng cao{advanced ? ` (${advanced.ids.size})` : ""}</span>
+            </button>
             <div className="order-toolbar-meta">
               {lastUpdatedText && (
                 <span className="order-last-updated">
@@ -584,6 +612,24 @@ export default function OrderList() {
               </span>
             </div>
           </div>
+
+          <AdvancedOrderFilter
+            open={showFilter}
+            onClose={() => setShowFilter(false)}
+            filters={filters}
+            onApply={setFilters}
+            resultCount={advanced ? advanced.ids.size : null}
+            onResult={(found, summary) => {
+              setCurrentPage(1);
+              if (!found) return setAdvanced(null);
+              // Gộp đơn trả về vào danh sách (phòng khi có đơn mới chưa được tải) rồi lọc theo id
+              setOrders((prev) => {
+                const known = new Set(prev.map((o) => o.order_id));
+                return [...found.filter((o) => !known.has(o.order_id)), ...prev];
+              });
+              setAdvanced({ ids: new Set(found.map((o) => o.order_id)), summary });
+            }}
+          />
 
           {error && orders.length > 0 && (
             <div className="order-error-banner" role="alert">

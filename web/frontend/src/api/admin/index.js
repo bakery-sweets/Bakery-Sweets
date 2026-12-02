@@ -41,9 +41,19 @@ export const adminProductsApi = {
   bulkUpdatePrices: (items) => axiosClient.patch("/admin/products/prices", { items }),
 };
 
+// Danh mục (loại bánh): params { search } tìm theo tên / mô tả
+export const adminCategoriesApi = {
+  getAll: (params) => axiosClient.get("/admin/categories", { params }),
+  create: (data) => axiosClient.post("/admin/categories", data),
+  update: (id, data) => axiosClient.put(`/admin/categories/${id}`, data),
+  delete: (id) => axiosClient.delete(`/admin/categories/${id}`),
+};
+
 export const adminOrdersApi = {
   getAll: (params) => axiosClient.get("/admin/orders", { params }),
   getById: (id) => axiosClient.get(`/admin/orders/${id}`),
+  // Tìm kiếm nâng cao: conditions = [{ join: and | or, field, op, value }]
+  search: (conditions) => axiosClient.post("/admin/orders/search", { conditions }),
   updateStatus: (id, status, note) => axiosClient.patch(`/admin/orders/${id}/status`, { status, note }),
   confirmPayment: (id, note) => axiosClient.patch(`/admin/orders/${id}/payment`, { note }),
   // Hóa đơn bán hàng PDF (trả về Blob)
@@ -66,6 +76,8 @@ export const adminStatisticalApi = {
   getOverview: () => axiosClient.get("/admin/statistical/overview"),
   // params: { from_date, to_date (YYYY-MM-DD), time_from_date, time_to_date (thu - chi theo ngày), time_year (thu - chi theo tháng / quý), group_by: day | month | quarter | year, detail_from_date, detail_to_date, detail_group_by: day | month | quarter | year (bảng nhân viên / khách hàng / sản phẩm) }
   getReport: (params) => axiosClient.get("/admin/statistical/report", { params }),
+  // Top N sản phẩm theo 4 quý: params { year, limit }
+  getTopProductsByQuarter: (params) => axiosClient.get("/admin/statistical/top-products-by-quarter", { params }),
   // Báo cáo doanh thu dạng Excel (trả về Blob)
   exportReport: (params) => axiosClient.get("/admin/statistical/report/export", { params, responseType: "blob" }),
 };

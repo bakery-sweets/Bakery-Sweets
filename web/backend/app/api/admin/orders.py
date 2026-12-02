@@ -6,6 +6,7 @@ from app.api.deps import get_db, get_current_staff
 from app.api.files import file_response, PDF
 from thesweets_common.models.user import User
 from app.services.admin.order_service import AdminOrderService
+from app.services.admin.order_search_service import AdminOrderSearchService
 from app.services.export.pdf_service import PdfExportService
 from app.services.client.promotion_service import to_apply_response
 from app.schemas.admin.order import (
@@ -18,6 +19,7 @@ from app.schemas.admin.order import (
     AdminCustomerLookupOut,
     AdminVoucherCheckIn,
     AdminVoucherCheckOut,
+    OrderSearchIn,
 )
 from app.schemas.admin.product import AdminProductOut
 from app.schemas.common import ResponseBase
@@ -89,6 +91,15 @@ def list_orders(
 ):
     orders = AdminOrderService.get_all(db, status=status)
     return ResponseBase(data=[_to_order_out(o) for o in orders])
+
+@router.post("/search", response_model=ResponseBase[List[AdminOrderOut]], summary="Tìm kiếm nâng cao đơn hàng (AND / OR)")
+def search_orders(
+    data: OrderSearchIn,
+    db: Session = Depends(get_db),
+    staff: User = Depends(get_current_staff),
+):
+    orders = AdminOrderSearchService.search(db, data.conditions)
+    return ResponseBase(message=f"Tìm thấy {len(orders)} đơn hàng", data=[_to_order_out(o) for o in orders])
 
 # ===== Tạo đơn tại quầy (POS) — các route tĩnh phải khai báo trước "/{order_id}" =====
 

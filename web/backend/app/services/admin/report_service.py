@@ -1,15 +1,18 @@
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Dict, Hashable, List, Tuple, Union
-from sqlalchemy import func
+from sqlalchemy import case, desc, func
 from sqlalchemy.orm import Session, selectinload
 from thesweets_common.models.order import Order, OrderDetail, OrderStatusLog
-from thesweets_common.models.product import Product
+from thesweets_common.models.product import Category, Product
 from thesweets_common.models.user import User
 from thesweets_common.models.import_receipt import ImportReceipt
 from app.schemas.admin.report import (
     GroupBy,
+    PeriodProductOut,
     PivotRowOut,
+    QuarterProductRowOut,
+    TopProductsByQuarterOut,
     PivotTableOut,
     ProductSaleOut,
     ReportFilter,
@@ -20,6 +23,8 @@ from app.schemas.admin.report import (
 from app.services.export.excel_service import ExcelExportService
 
 ZERO = Decimal("0")
+# Số sản phẩm bán chạy hiển thị cho mỗi kỳ trên biểu đồ theo thời gian
+TOP_PER_PERIOD = 3
 UNKNOWN_STAFF = "Chưa xác định"
 
 # Khóa của một kỳ: ngày -> date, tháng/quý -> (năm, tháng/quý), năm -> năm
@@ -95,6 +100,58 @@ class AdminReportService:
         )
 
     @staticmethod
+    def top_products_by_quarter(db: Session, year: int, limit: int = 5) -> TopProductsByQuarterOut:
+        """
+        Top N sản phẩm có tổng tiền bán cao nhất trong năm, tách theo 4 quý.
+        Gom nhóm ngay trong SQL; "xoay" quý thành cột bằng SUM(CASE WHEN QUARTER(ngày) = k THEN tiền ELSE 0 END).
+        Tiền 1 dòng = số lượng x đơn giá lúc bán (chưa trừ voucher hóa đơn), chỉ tính đơn đã hoàn tất.
+        """
+        line_total = OrderDetail.quantity * OrderDetail.price
+        quarter = func.quarter(Order.order_date)
+        quarter_cols = [func.sum(case((quarter == q, line_total), else_=0)).label(f"q{q}") for q in (1, 2, 3, 4)]
+        total = func.sum(line_total).label("total")
+        rows = (
+            db.query(
+                Product.product_id,
+                Product.product_name,
+                Category.category_name,
+                func.sum(OrderDetail.quantity).label("quantity"),
+                *quarter_cols,
+                total,
+            )
+            .select_from(OrderDetail)
+            .join(Order, Order.order_id == OrderDetail.order_id)
+            .join(Product, Product.product_id == OrderDetail.product_id)
+            .outerjoin(Category, Category.category_id == Product.category_id)   # bánh chưa có danh mục vẫn được tính
+            .filter(
+                Order.status == "Completed",
+                # Lọc theo khoảng thay vì YEAR(order_date) = năm để CSDL dùng được index của cột ngày
+                Order.order_date >= datetime(year, 1, 1),
+                Order.order_date < datetime(year + 1, 1, 1),
+            )
+            .group_by(Product.product_id, Product.product_name, Category.category_name)
+            .order_by(desc("total"), Product.product_name)
+            .limit(limit)
+            .all()
+        )
+        out_rows = [
+            QuarterProductRowOut(
+                product_id=r.product_id,
+                product_name=r.product_name,
+                category=r.category_name or "Khác",
+                quantity=int(r.quantity or 0),
+                quarters=[r.q1 or ZERO, r.q2 or ZERO, r.q3 or ZERO, r.q4 or ZERO],
+                total=r.total or ZERO,
+            )
+            for r in rows
+        ]
+        quarter_totals = [sum((r.quarters[i] for r in out_rows), ZERO) for i in range(4)]
+        return TopProductsByQuarterOut(
+            year=year, limit=limit, rows=out_rows,
+            quarter_totals=quarter_totals, total=sum(quarter_totals, ZERO),
+        )
+
+    @staticmethod
     def revenue_report(db: Session, f: ReportFilter) -> RevenueReportOut:
         return AdminReportService._build(db, f)[0]
 
@@ -153,11 +210,21 @@ class AdminReportService:
         start = datetime.combine(f.from_date, time.min)
         end = datetime.combine(f.to_date + timedelta(days=1), time.min)
 
-        # Bảng theo quý / năm liệt kê đủ mọi quý / năm có dữ liệu nên lấy toàn bộ hóa đơn, phiếu nhập;
-        # tổng hợp và bảng theo ngày / tháng chỉ dùng phần nằm trong khoảng ngày lọc
+        # Bảng thu - chi theo năm liệt kê đủ mọi năm có dữ liệu; các bảng khác chỉ dùng khoảng ngày lọc của mình
         first_year, last_year = AdminReportService._data_years(db)
         all_from, all_to = date(first_year, 1, 1), date(last_year, 12, 31)
-        all_start, all_end = datetime(first_year, 1, 1), datetime(last_year + 1, 1, 1)
+
+        # Khoảng ngày của bảng thu - chi: theo ngày trong khoảng ngày, theo tháng / quý trong một năm, theo năm trên mọi năm
+        if f.group_by == "day":
+            t_from, t_to = f.time_from_date, f.time_to_date
+        elif f.group_by == "year":
+            t_from, t_to = all_from, all_to
+        else:
+            t_from, t_to = date(f.time_year, 1, 1), date(f.time_year, 12, 31)
+
+        # Chỉ tải hóa đơn / phiếu nhập trong khoảng ngày mà các bảng cần (không tải mọi năm khi chỉ xem 1 năm)
+        all_start = datetime.combine(min(f.from_date, t_from, f.detail_from_date), time.min)
+        all_end = datetime.combine(max(f.to_date, t_to, f.detail_to_date) + timedelta(days=1), time.min)
 
         all_orders = AdminReportService.completed_orders(db, all_start, all_end)
         orders = [o for o in all_orders if start <= o.order_date < end]
@@ -200,29 +267,44 @@ class AdminReportService:
                 row["amount"] += d.price * d.quantity
         product_sales = sorted((ProductSaleOut(**r) for r in sales.values()), key=lambda r: r.amount, reverse=True)
 
-        # b) Thu - chi - lợi nhuận: theo ngày trong khoảng ngày, theo tháng / quý trong một năm, theo năm trên mọi năm
-        if f.group_by == "day":
-            t_from, t_to = f.time_from_date, f.time_to_date
-        elif f.group_by == "year":
-            t_from, t_to = all_from, all_to
-        else:
-            t_from, t_to = date(f.time_year, 1, 1), date(f.time_year, 12, 31)
+        # b) Thu - chi - lợi nhuận theo ngày / tháng / quý / năm (khoảng t_from - t_to tính ở trên)
         periods = _period_keys(f.group_by, t_from, t_to)
         t_start = datetime.combine(t_from, time.min)
         t_end = datetime.combine(t_to + timedelta(days=1), time.min)
         time_orders = [o for o in all_orders if t_start <= o.order_date < t_end]
         time_receipts = [r for r in all_receipts if t_start <= r.import_date < t_end]
         buckets = {p: {"invoice_count": 0, "revenue": ZERO, "import_count": 0, "expense": ZERO} for p in periods}
+        # Tiền bán của từng sản phẩm trong từng kỳ: {kỳ: {product_id: {...}}}
+        period_sales: Dict[PeriodKey, Dict[int, dict]] = {p: {} for p in periods}
         for o in time_orders:
-            b = buckets[_period_key(f.group_by, o.order_date)]
+            period = _period_key(f.group_by, o.order_date)
+            b = buckets[period]
             b["invoice_count"] += 1
             b["revenue"] += o.final_cost
+            for d in o.details:
+                row = period_sales[period].setdefault(d.product_id, {
+                    "name": d.product.product_name if d.product else f"#{d.product_id}",
+                    "category": d.product.category.category_name if d.product and d.product.category else "Khác",
+                    "quantity": 0,
+                    "amount": ZERO,
+                })
+                row["quantity"] += d.quantity
+                row["amount"] += d.price * d.quantity
         for r in time_receipts:
             b = buckets[_period_key(f.group_by, r.import_date)]
             b["import_count"] += 1
             b["expense"] += r.total_amount
         by_time = [
-            TimeRowOut(label=_period_label(f.group_by, p), profit=b["revenue"] - b["expense"], **b)
+            TimeRowOut(
+                label=_period_label(f.group_by, p),
+                profit=b["revenue"] - b["expense"],
+                # Top 3 sản phẩm của kỳ: giảm dần theo tiền, bằng tiền thì theo tên
+                top_products=[
+                    PeriodProductOut(**r)
+                    for r in sorted(period_sales[p].values(), key=lambda r: (-r["amount"], r["name"]))[:TOP_PER_PERIOD]
+                ],
+                **b,
+            )
             for p, b in buckets.items()
         ]
 
