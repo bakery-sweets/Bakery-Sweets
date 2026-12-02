@@ -49,10 +49,7 @@ services:
       - "3308:3306"
     volumes:
       - db_data:/var/lib/mysql
-      - ./database/createTable.sql:/docker-entrypoint-initdb.d/01_createTable.sql:ro
-      - ./database/data.sql:/docker-entrypoint-initdb.d/02_data.sql:ro
-      # Dữ liệu 3 tháng gần nhất, sinh lại bằng: python database/generate_recent_data.py
-      - ./database/data_recent.sql:/docker-entrypoint-initdb.d/03_data_recent.sql:ro
+      # Bảng & dữ liệu mẫu do service db_seed nạp (kể cả khi volume đã có từ trước)
     networks:
       - thesweets_network
     healthcheck:
@@ -61,6 +58,30 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # ============================================================
+  # DB SEED — nạp dữ liệu mẫu rồi tự tắt (database/seed.sh)
+  #   Mỗi lần `docker compose up`: dữ liệu mẫu trên git đổi (hoặc CSDL mới) thì xóa & nạp lại
+  #   createTable.sql -> data.sql -> data_recent.sql; không đổi thì bỏ qua, giữ dữ liệu đang có.
+  #   Dữ liệu bán hàng 01/2024 - nay sinh bằng: python database/generate_recent_data.py --start 2024-01-01
+  #   Tắt tự nạp lại: SEED_AUTO_RESET=false trong .env
+  # ============================================================
+  db_seed:
+    image: mariadb:10.11
+    container_name: thesweets_db_seed
+    restart: "no"
+    entrypoint: ["sh", "/seed/seed.sh"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Thiếu DB_ROOT_PASSWORD trong .env}
+      DB_NAME: ${DB_NAME:-thesweets_db}
+      SEED_AUTO_RESET: ${SEED_AUTO_RESET:-true}
+    volumes:
+      - ./database:/seed:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - thesweets_network
 
   # ============================================================
   # REALTIME — WebSocket Server (port 8001)
@@ -80,6 +101,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      db_seed:
+        condition: service_completed_successfully
     volumes:
       - ./realtime:/app
       - ./common:/common
@@ -106,6 +129,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      db_seed:
+        condition: service_completed_successfully
       realtime:
         condition: service_started
     volumes:
@@ -155,6 +180,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      db_seed:
+        condition: service_completed_successfully
       realtime:
         condition: service_started
     volumes:

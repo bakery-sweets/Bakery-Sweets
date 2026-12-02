@@ -91,7 +91,7 @@ Kiến trúc **Client–Server nhiều tầng** (3 tầng: trình bày – ứng
 | `mobile/backend/` | FastAPI phục vụ app. `app/api/v1/endpoints/*` |
 | `realtime/` | Server WebSocket riêng, giữ kết nối và phát sự kiện |
 | `common/thesweets_common/` | `models/` (các bảng), `pricing.py` (tính giá khuyến mãi), `order_code.py` (sinh mã đơn) |
-| `database/` | `createTable.sql`, `data.sql` (dữ liệu mẫu), `data_recent.sql`, `migrations/` |
+| `database/` | `createTable.sql`, `data.sql` (dữ liệu mẫu), `data_recent.sql` (bán hàng 01/2024 - nay), `seed.sh` (tự nạp dữ liệu), `generate_recent_data.py`, `migrations/` |
 | `gateway/nginx.conf` | Gom app về một cổng khi chạy qua ngrok |
 
 **Ba quy tắc kiến trúc quan trọng** (giảng viên hay hỏi):
@@ -116,7 +116,7 @@ Lệnh: `docker compose up --build` (đọc `docker-compose.yml`, biến bí m�
 
 | Bước | Chuyện gì xảy ra | File |
 | :- | :--- | :--- |
-| 1 | Container `db` (MariaDB) khởi động. **Lần đầu** tạo volume, nó tự chạy 3 file SQL theo thứ tự: tạo bảng → dữ liệu mẫu → dữ liệu 3 tháng gần nhất | `database/createTable.sql`, `data.sql`, `data_recent.sql` |
+| 1 | Container `db` (MariaDB) khởi động, rồi `db_seed` chạy `database/seed.sh`: nếu CSDL mới hoặc dữ liệu mẫu trên git đã đổi (so mã băm lưu ở bảng `_seed_version`) thì **xóa & nạp lại** 3 file SQL: tạo bảng → dữ liệu mẫu → dữ liệu bán hàng từ 01/2024 đến nay; không đổi thì bỏ qua. Backend đợi `db_seed` xong mới chạy. Tắt tự nạp lại: `SEED_AUTO_RESET=false` trong `.env` | `database/seed.sh`, `createTable.sql`, `data.sql`, `data_recent.sql` |
 | 2 | Chờ `db` healthy (`mysqladmin ping`) rồi mới bật các server | `docker-compose.yml` › `healthcheck` |
 | 3 | `realtime` bật ở cổng 8001 | `realtime/main.py` |
 | 4 | `web_backend` bật ở 5000: tạo app FastAPI, đăng ký bộ đổi lỗi, CORS, phục vụ `/uploads`, gắn 2 cụm router `/api/admin` và `/api/client` | `web/backend/main.py` |

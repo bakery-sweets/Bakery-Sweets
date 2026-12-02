@@ -1,5 +1,5 @@
 """
-Sinh dữ liệu mẫu cho 3 tháng gần nhất -> database/data_recent.sql
+Sinh dữ liệu mẫu cho N tháng gần nhất (hoặc từ một ngày bất kỳ) -> database/data_recent.sql
 
 Mô phỏng đúng luồng nghiệp vụ của app:
   - Khách đặt online (Web/App): Pending -> Processing -> Ready -> Completed (log "Hệ thống" rồi nhân viên)
@@ -12,6 +12,10 @@ Mô phỏng đúng luồng nghiệp vụ của app:
 File SQL sinh ra chạy SAU data.sql (dùng tiếp ID của dữ liệu mẫu), gói trong 1 transaction.
 
 Chạy:  python database/generate_recent_data.py [--end "2026-11-18 14:00"] [--months 3] [--seed 2026]
+       python database/generate_recent_data.py --start 2024-01-01      (dữ liệu nhiều năm cho báo cáo thống kê)
+
+Dữ liệu nhiều năm: tiệm tăng trưởng dần qua từng năm, có mùa cao điểm trong năm, nghỉ 3 ngày Tết Nguyên đán;
+thông báo cho khách chỉ sinh cho 90 ngày gần nhất (thông báo cũ không cần cho báo cáo, giữ file SQL gọn).
 """
 import argparse
 import math
@@ -93,7 +97,27 @@ PICKUP_HOURS = {7: 1, 8: 3, 9: 4, 10: 5, 11: 4, 12: 2.5, 13: 2, 14: 3, 15: 4.5,
 BROWSE_HOURS = {7: 1, 8: 2, 9: 3, 10: 4, 11: 4, 12: 5, 13: 4, 14: 3, 15: 3, 16: 3,
                 17: 3, 18: 3, 19: 4, 20: 6, 21: 6, 22: 4, 23: 2}
 
-MID_AUTUMN = {2025: date(2025, 10, 6), 2026: date(2026, 9, 25), 2027: date(2027, 9, 15)}
+MID_AUTUMN = {2024: date(2024, 9, 17), 2025: date(2025, 10, 6), 2026: date(2026, 9, 25), 2027: date(2027, 9, 15)}
+# Mùng 1 Tết Nguyên đán: tiệm nghỉ mùng 1 - mùng 3
+TET = {2024: date(2024, 2, 10), 2025: date(2025, 1, 29), 2026: date(2026, 2, 17), 2027: date(2027, 2, 6)}
+# Mùa vụ trong năm (chỉ áp cho dữ liệu dài hơn 1 năm): cuối năm nhiều dịp lễ, sau Tết và giữa năm vắng hơn
+MONTH_FACTOR = {1: 1.05, 2: 0.85, 3: 1.0, 4: 0.92, 5: 0.95, 6: 0.97, 7: 0.93, 8: 0.98, 9: 1.08, 10: 1.12, 11: 1.08, 12: 1.2}
+# Xu hướng từng bánh khi dữ liệu dài hơn 1 năm: hệ số độ phổ biến lúc bắt đầu -> lúc kết thúc (tăng / giảm dần đều)
+TREND = {
+    1: (1.35, 0.75),                                   # Tiramisu: món kinh điển, dẫn đầu năm đầu rồi giảm dần
+    3: (0.6, 1.9),                                     # Avocado: lên trend mạnh
+    6: (0.8, 1.3),                                     # Corn: được biết tới nhiều hơn
+    14: (0.6, 1.6), 22: (0.6, 1.7), 23: (0.5, 1.5), 24: (0.5, 1.6), 26: (0.5, 1.8),  # trào lưu matcha
+    27: (1.3, 0.8),                                    # Tira Latte giảm theo Tiramisu
+}
+# Mùa vụ theo bánh (khi dữ liệu dài hơn 1 năm): {tháng: hệ số}
+PRODUCT_SEASON = {
+    2: {12: 1.7, 1: 1.8, 2: 1.6, 3: 1.4},             # Strawberry Mousse: mùa dâu Đà Lạt
+    16: {12: 1.4, 1: 1.5, 2: 1.3},                     # Strawberry Dream Croissant
+    5: {4: 1.6, 5: 1.8, 6: 1.8, 7: 1.5},               # Mango: mùa xoài
+    9: {7: 2.2, 8: 2.4},                               # Longan: mùa nhãn
+}
+NOTIFY_DAYS = 90  # Chỉ sinh thông báo cho khách trong ngần này ngày gần nhất
 
 FAMILY = ["Nguyễn"] * 6 + ["Trần"] * 3 + ["Lê"] * 3 + ["Phạm"] * 2 + [
     "Hoàng", "Huỳnh", "Phan", "Vũ", "Võ", "Đặng", "Bùi", "Đỗ", "Hồ", "Ngô", "Dương", "Lý", "Trương", "Đinh"]
@@ -244,14 +268,22 @@ def load_catalog():
 # Bộ sinh
 # ---------------------------------------------------------------------------
 class Generator:
-    def __init__(self, now: datetime, months: int, seed: int):
+    def __init__(self, now: datetime, months: int, seed: int, start: Optional[date] = None):
         self.rng = random.Random(seed)
         self.now = now
-        start_month = now.month - months
-        start_year = now.year + (start_month - 1) // 12
-        start_month = (start_month - 1) % 12 + 1
-        self.start = date(start_year, start_month, min(now.day, 28))
+        if start is None:
+            start_month = now.month - months
+            start_year = now.year + (start_month - 1) // 12
+            start_month = (start_month - 1) % 12 + 1
+            start = date(start_year, start_month, min(now.day, 28))
+        self.start = start
         self.start_dt = datetime.combine(self.start, time.min)
+        # Dữ liệu dài hơn 1 năm: bật tăng trưởng theo năm, mùa vụ, nghỉ Tết
+        self.long_range = (now.date() - start).days > 400
+        # Tài khoản / nhà cung cấp phải có trước đơn hàng, phiếu nhập đầu tiên
+        self.seed_created = min(SEED_ACCOUNTS_CREATED, self.start_dt - timedelta(days=60))
+        self.staff_created = min(STAFF_CREATED, self.start_dt - timedelta(days=30))
+        self.supplier3_created = min(datetime(2026, 5, 20, 9, 0), self.start_dt - timedelta(days=30))
         self.products, self.promos, self.used_phones, self.used_emails = load_catalog()
         self.used_phones |= {WALK_IN_PHONE} | {s[0] for s in STAFF}
         self.next_customer_id = NEXT_CUSTOMER_ID
@@ -336,17 +368,22 @@ class Generator:
     # ----- con người -----
     def build_people(self):
         for phone, email, first, last in STAFF:
-            self.staff_customers.append(self.add_customer(phone, first, last, email, STAFF_CREATED, "staff"))
+            self.staff_customers.append(self.add_customer(phone, first, last, email, self.staff_created, "staff"))
         self.walk_in = self.add_customer(
             WALK_IN_PHONE, "Khách", "vãng lai", f"{WALK_IN_PHONE}@{GUEST_EMAIL_DOMAIN}",
             self.start_dt + timedelta(hours=7), "walkin",
         )
         for cid, phone, first, last in EXISTING_CUSTOMERS:
-            self.customers.append(Customer(cid, phone, first, last, None, SEED_ACCOUNTS_CREATED, "existing", 2.0))
+            self.customers.append(Customer(cid, phone, first, last, None, self.seed_created, "existing", 2.0))
         span = (self.now - self.start_dt).total_seconds()
-        for _ in range(150):
+        # Dữ liệu nhiều năm thì nhiều khách đăng ký hơn (khoảng 45 khách mỗi tháng)
+        n_customers = 150 if not self.long_range else int(span / 86400 / 30 * 45)
+        for _ in range(n_customers):
             first, last = self.new_name()
-            if self.rng.random() < 0.45:
+            if self.long_range and self.rng.random() < 0.15:
+                # Khách đã có tài khoản trước ngày bắt đầu dữ liệu (tối đa nửa năm)
+                created = self.start_dt - timedelta(seconds=self.rng.uniform(0, 180 * 86400))
+            elif not self.long_range and self.rng.random() < 0.45:
                 created = datetime(2026, 3, 1) + timedelta(seconds=self.rng.uniform(0, (self.start_dt - datetime(2026, 3, 1)).total_seconds()))
             else:
                 created = self.start_dt + timedelta(seconds=self.rng.uniform(0, span * 0.95))
@@ -374,8 +411,10 @@ class Generator:
         return self.rng.choices(pool, weights=[c.weight for c in pool])[0]
 
     def pick_guest(self, at: datetime) -> Customer:
-        if self.guests and self.rng.random() < 0.55:
-            return self.rng.choice(self.guests)
+        # Chỉ gọi lại khách đã có từ trước lúc đặt (đơn đặt trước vài ngày không được dùng khách tạo sau đó)
+        known = [g for g in self.guests if g.created_at <= at]
+        if known and self.rng.random() < 0.55:
+            return self.rng.choice(known)
         first, last = self.new_name()
         phone = self.new_phone()
         g = self.add_customer(phone, first, last, f"{phone}@{GUEST_EMAIL_DOMAIN}", at, "guest")
@@ -383,7 +422,9 @@ class Generator:
         return g
 
     # ----- món -----
-    def pick_lines(self, channel: str, theme: Optional[str], month: int) -> Dict[Tuple[int, int], list]:
+    def pick_lines(self, channel: str, theme: Optional[str], day: date) -> Dict[Tuple[int, int], list]:
+        month = day.month
+        progress = min(max((day - self.start).days / max((self.now.date() - self.start).days, 1), 0), 1)
         n_lines = self.rng.choices((1, 2, 3, 4), weights=(40, 35, 18, 7))[0]
         cat_w = dict(CATEGORY_BY_CHANNEL[channel])
         if theme:
@@ -395,6 +436,10 @@ class Generator:
                 w *= 1.3 if month <= 9 else 0.8
             if p.product_id in (11, 25):  # socola: trời se lạnh cuối năm
                 w *= 1.3 if month >= 11 else 1.0
+            if self.long_range:
+                a, b = TREND.get(p.product_id, (1.0, 1.0))
+                w *= a + (b - a) * progress
+                w *= PRODUCT_SEASON.get(p.product_id, {}).get(month, 1.0)
             weights[p.product_id] = w
         lines: Dict[Tuple[int, int], list] = {}
         for _ in range(n_lines):
@@ -488,7 +533,16 @@ class Generator:
         d = self.start
         while d <= last_target:
             mult, theme = self.special(d)
-            growth = 1 + 0.25 * min((d - self.start).days / total_days, 1)
+            progress = min((d - self.start).days / total_days, 1)
+            if self.long_range:
+                tet = TET.get(d.year)
+                if tet and 0 <= (d - tet).days <= 2:  # nghỉ mùng 1 - mùng 3 Tết
+                    d += timedelta(days=1)
+                    continue
+                # Năm đầu khoảng 55% so với hiện tại, lớn dần tới 125%; nhân thêm mùa vụ trong năm
+                growth = (0.55 + 0.7 * progress) * MONTH_FACTOR[d.month]
+            else:
+                growth = 1 + 0.25 * progress
             n = round(BASE_ORDERS_PER_DAY * WEEKDAY_FACTOR[d.weekday()] * growth * mult * self.rng.uniform(0.82, 1.18))
             busy = mult >= 1.4
             for _ in range(n):
@@ -556,7 +610,7 @@ class Generator:
         else:
             r_name, r_phone = customer.full_name, customer.phone
 
-        lines = self.pick_lines(channel, theme, day.month)
+        lines = self.pick_lines(channel, theme, day)
         has_mousse = any(self.products[pid].category_id == MOUSSE for pid, _ in lines)
         if customer.kind == "walkin":
             notes = rng.choice(["Không lấy dao nĩa nhựa", "Lấy giúp túi giấy", "Thêm 1 bộ nến và dao cắt bánh"]) if rng.random() < 0.1 else None
@@ -718,7 +772,8 @@ class Generator:
 
         # 2 phiếu bị hủy rồi lập lại, phiếu hôm nay chưa tới giờ giao thì chờ giao
         done = [r for r in drafts if r["at"].date() < self.now.date()]
-        for r in self.rng.sample(done, k=min(2, len(done))):
+        n_cancel = 2 if not self.long_range else 2 + (self.now.date() - self.start).days // 120
+        for r in self.rng.sample(done, k=min(n_cancel, len(done))):
             drafts.append({
                 "supplier": r["supplier"], "at": r["at"] - self.minutes(20, 40),
                 "items": [(k, max(2, q // 2)) for k, q in r["items"][: max(1, len(r["items"]) // 2)]],
@@ -793,7 +848,7 @@ def write_sql(g: Generator) -> dict:
 
     supplier_rows = [(NEW_SUPPLIER_ID, "NCC003", "Công ty TNHH Nguyên Liệu Pha Chế Hương Trà", "Ngô Thanh Tùng",
                       "02837775555", "huongtra.supply@gmail.com", "88 Lê Văn Việt, TP. Thủ Đức, TP.HCM", "Active",
-                      datetime(2026, 5, 20, 9, 0), datetime(2026, 5, 20, 9, 0))]
+                      g.supplier3_created, g.supplier3_created)]
     receipt_rows, receipt_detail_rows = [], []
     for r in g.receipts:
         receipt_rows.append((r["import_id"], r["code"], r["supplier"], r["total"], r["at"], r["status"], r["note"], r["at"], r["at"]))
@@ -816,7 +871,7 @@ def write_sql(g: Generator) -> dict:
             promo_rows.append((o.order_id, o.promotion_id, o.discount, o.order_date))
         for e in o.events:
             log_rows.append((o.order_id, e.by, e.old, e.new, e.note, e.at))
-            if o.customer.kind == "walkin":
+            if o.customer.kind == "walkin" or e.at < g.now - timedelta(days=NOTIFY_DAYS):
                 continue
             read = e.at < g.now - timedelta(days=2) or g.rng.random() < 0.4
             if e.kind == "status":
@@ -830,7 +885,7 @@ def write_sql(g: Generator) -> dict:
                 notif_rows.append((o.customer.phone, f"Đơn hàng #{o.code} đã được xác nhận", msg, "order", o.order_id, read, e.at))
 
     out.append(f"""-- ==============================================================================
--- DỮ LIỆU 3 THÁNG GẦN NHẤT ({g.start:%d/%m/%Y} - {g.now:%d/%m/%Y %H:%M}) cho THE SWEETS
+-- DỮ LIỆU BÁN HÀNG ({g.start:%d/%m/%Y} - {g.now:%d/%m/%Y %H:%M}) cho THE SWEETS
 -- Sinh tự động bởi database/generate_recent_data.py — đừng sửa tay, chạy lại script để sinh mới.
 --
 -- Chạy SAU data.sql (dùng tiếp ID của dữ liệu mẫu). Nạp vào DB đang chạy:
@@ -846,11 +901,15 @@ SET NAMES utf8mb4;
 SET time_zone = '+07:00';
 START TRANSACTION;
 
--- Tài khoản mẫu của data.sql nhận created_at lúc nạp DB: lùi về đầu năm cho khớp lịch sử đơn hàng
-UPDATE users SET created_at = '{SEED_ACCOUNTS_CREATED:%Y-%m-%d %H:%M:%S}', updated_at = '{SEED_ACCOUNTS_CREATED:%Y-%m-%d %H:%M:%S}'
+-- Tài khoản, nhà cung cấp, bánh của data.sql nhận created_at lúc nạp DB: lùi về trước đơn hàng đầu tiên cho khớp lịch sử
+UPDATE users SET created_at = '{g.seed_created:%Y-%m-%d %H:%M:%S}', updated_at = '{g.seed_created:%Y-%m-%d %H:%M:%S}'
 WHERE phone IN ({', '.join(q(p) for p in [ADMIN_PHONE] + [c[1] for c in EXISTING_CUSTOMERS])});
-UPDATE customers SET created_at = '{SEED_ACCOUNTS_CREATED:%Y-%m-%d %H:%M:%S}', updated_at = '{SEED_ACCOUNTS_CREATED:%Y-%m-%d %H:%M:%S}'
+UPDATE customers SET created_at = '{g.seed_created:%Y-%m-%d %H:%M:%S}', updated_at = '{g.seed_created:%Y-%m-%d %H:%M:%S}'
 WHERE customer_id IN ({', '.join(str(c[0]) for c in EXISTING_CUSTOMERS)});
+UPDATE suppliers SET created_at = '{g.seed_created:%Y-%m-%d %H:%M:%S}', updated_at = '{g.seed_created:%Y-%m-%d %H:%M:%S}'
+WHERE supplier_id IN (1, 2) AND created_at > '{g.seed_created:%Y-%m-%d %H:%M:%S}';
+UPDATE product SET created_at = '{g.seed_created:%Y-%m-%d %H:%M:%S}'
+WHERE created_at > '{g.seed_created:%Y-%m-%d %H:%M:%S}';
 """)
     sections = [
         ("Tài khoản (nhân viên, khách hàng, khách vãng lai, khách đặt qua điện thoại)", "users",
@@ -891,11 +950,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--end", help='Mốc "bây giờ" (YYYY-MM-DD HH:MM), mặc định thời điểm chạy')
     ap.add_argument("--months", type=int, default=3)
+    ap.add_argument("--start", help="Ngày bắt đầu dữ liệu (YYYY-MM-DD), thay cho --months")
     ap.add_argument("--seed", type=int, default=2026)
     args = ap.parse_args()
     now = datetime.fromisoformat(args.end) if args.end else datetime.now().replace(second=0, microsecond=0)
+    start = date.fromisoformat(args.start) if args.start else None
 
-    g = Generator(now, args.months, args.seed)
+    g = Generator(now, args.months, args.seed, start)
     g.build_people()
     g.build_orders()
     g.build_receipts()
