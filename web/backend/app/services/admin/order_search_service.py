@@ -18,6 +18,7 @@ from thesweets_common.models.product import Product
 from thesweets_common.models.user import Customer
 from app.schemas.admin.order import AdminOrderQueryIn, OrderSearchCondition
 from app.services.admin.order_service import ACTIVE_STATUSES, AdminOrderService
+from app.services.pagination import escape_like, fold_d
 from app.services.client.order_service import VN_TZ
 
 TEXT_OPS = {"=", "!=", "contains", "not_contains", "starts_with"}
@@ -48,18 +49,14 @@ FIELD_LABELS = {
     "order_date": "Ngày đặt", "pickup_time": "Ngày lấy bánh",
 }
 
-def _escape_like(value: str) -> str:
-    # % và _ là ký tự đại diện của LIKE: thoát đi để tìm đúng chữ người dùng gõ
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
 def _text_expr(column, op: str, value: str):
     """Điều kiện trên cột chữ. Collation utf8mb4_unicode_ci của CSDL đã không phân biệt hoa thường"""
     if op in ("=", "!="):
         expr = column == value
     elif op == "starts_with":
-        expr = column.like(f"{_escape_like(value)}%", escape="\\")
+        expr = column.like(f"{escape_like(value)}%", escape="\\")
     else:  # contains / not_contains
-        expr = column.like(f"%{_escape_like(value)}%", escape="\\")
+        expr = column.like(f"%{escape_like(value)}%", escape="\\")
     return not_(expr) if op in ("!=", "not_contains") else expr
 
 def _compare(column, op: str, value):
@@ -158,33 +155,28 @@ def build_where(conditions: List[OrderSearchCondition]):
             groups[-1].append(expr)   # AND: thêm vào nhóm hiện tại
     return or_(*(and_(*g) for g in groups))
 
-class AdminOrderSearchService:
-    @staticmethod
-    def search(db: Session, conditions: List[OrderSearchCondition]) -> List[Order]:
-        return (
-            AdminOrderService.list_query(db)
-            .filter(build_where(conditions))
-            .order_by(Order.order_id.desc())
-            .all()
-        )
-
-
 # ===================== Danh sách đơn phân trang (màn hình Quản lý đơn hàng) =====================
 
 FINISHED_STATUSES = ("Completed", "Cancelled")
 TIME_FIELDS = {"order_date", "pickup_time"}
 
-def _fold_d(expr):
-    """Đổi đ/Đ thành d/D: collation của CSDL đã bỏ qua dấu (ễ = e) nhưng coi đ khác d"""
-    return func.replace(func.replace(expr, "đ", "d"), "Đ", "D")
+MAX_SEARCH_TERMS = 20
 
 def _quick_search(keyword: str):
-    """Ô tìm nhanh: mã đơn, tên người nhận (không dấu cũng được), SĐT người nhận / SĐT tài khoản khách"""
+    """
+    Ô tìm nhanh. Gõ nhiều giá trị cách nhau dấu phẩy (hoặc chấm phẩy) để tra nhiều đơn cùng lúc:
+    "DH001, DH005, 0903998877" -> đơn khớp giá trị 1 HOẶC giá trị 2 HOẶC giá trị 3.
+    """
+    terms = [t.strip() for t in re.split(r"[,;]", keyword) if t.strip().lstrip("#")][:MAX_SEARCH_TERMS]
+    return or_(*(_search_term(t) for t in terms)) if terms else None
+
+def _search_term(keyword: str):
+    """Một giá trị tìm kiếm: mã đơn, tên người nhận (không dấu cũng được), SĐT người nhận / SĐT tài khoản khách"""
     text = keyword.strip().lstrip("#").replace("đ", "d").replace("Đ", "D")
-    pattern = f"%{_escape_like(text)}%"
+    pattern = f"%{escape_like(text)}%"
     conds = [
         Order.order_code.like(pattern, escape="\\"),
-        _fold_d(Order.recipient_name).like(pattern, escape="\\"),
+        fold_d(Order.recipient_name).like(pattern, escape="\\"),
     ]
     digits = re.sub(r"\s+", "", text)
     if digits.isdigit():
@@ -203,9 +195,10 @@ class AdminOrderListService:
         where = []
         if q.conditions:
             where.append(build_where(q.conditions))
-        keyword = (q.keyword or "").strip()
-        if keyword:
-            where.append(_quick_search(keyword))
+        search = _quick_search(q.keyword or "")
+        keyword = (q.keyword or "").strip() if search is not None else ""
+        if search is not None:
+            where.append(search)
 
         finished_today_only = not keyword and not any(c.field in TIME_FIELDS for c in q.conditions)
         if finished_today_only:

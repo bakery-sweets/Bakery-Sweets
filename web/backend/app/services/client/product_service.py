@@ -120,7 +120,14 @@ class ClientProductService:
 
     @staticmethod
     def get_categories(db: Session) -> List[Category]:
-        return db.query(Category).order_by(Category.category_id.asc()).all()
+        """Loại bánh cho trang khách: chỉ loại đang có ít nhất 1 bánh đang bán (loại trống không hiện thành nút lọc rỗng).
+        Trang quản trị dùng GET /admin/categories để thấy đủ mọi loại."""
+        return (
+            db.query(Category)
+            .filter(Category.products.any(Product.status == "Available"))
+            .order_by(Category.category_id.asc())
+            .all()
+        )
 
     @staticmethod
     def get_best_sellers(db: Session, limit: int = 4) -> List[Product]:

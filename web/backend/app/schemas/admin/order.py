@@ -195,9 +195,6 @@ class OrderSearchCondition(BaseModel):
             raise ValueError("Giá trị tìm kiếm quá dài")
         return v
 
-class OrderSearchIn(BaseModel):
-    conditions: List[OrderSearchCondition] = Field(..., min_length=1, max_length=10)
-
 # ===== Danh sách đơn hàng phân trang ở máy chủ (màn hình Quản lý đơn hàng) =====
 OrderTab = Literal["all", "Pending", "Processing", "Ready", "Completed", "Cancelled"]
 

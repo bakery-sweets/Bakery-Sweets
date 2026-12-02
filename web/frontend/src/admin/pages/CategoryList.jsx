@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import AdminHeader from "../components/AdminHeader";
+import ProductTabs from "../components/ProductTabs";
 import { adminCategoriesApi } from "../../api/admin";
 import { apiErrorMessage } from "../../utils/format";
 import popup from "../../utils/popup";
@@ -88,8 +89,8 @@ export default function CategoryList() {
       <div className="admin-page-container">
         <div className="admin-page-header-row">
           <div className="admin-page-title-group">
-            <h1>Loại Bánh</h1>
-            <p>Danh mục dùng để phân loại bánh trên cửa hàng và trong báo cáo</p>
+            <h1>Danh Mục Bánh</h1>
+            <p>Loại bánh dùng để phân loại bánh trên cửa hàng và trong báo cáo</p>
           </div>
           <div className="admin-page-actions">
             <button className="btn-pill-primary" type="button" onClick={() => setForm(emptyForm())}>
@@ -98,6 +99,9 @@ export default function CategoryList() {
             </button>
           </div>
         </div>
+
+        {/* Bánh | Loại bánh */}
+        <ProductTabs />
 
         <div className="admin-card-box">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px", flexWrap: "wrap", gap: "12px" }}>

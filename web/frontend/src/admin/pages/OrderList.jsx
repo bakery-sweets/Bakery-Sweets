@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import AdminHeader from "../components/AdminHeader";
 import CreateOrderModal, { WALK_IN_PHONE } from "../components/CreateOrderModal";
@@ -614,8 +613,9 @@ export default function OrderList() {
               <ion-icon name="search-outline"></ion-icon>
               <input
                 type="search"
-                placeholder="Tìm mã đơn, tên khách, SĐT..."
-                aria-label="Tìm đơn hàng theo mã đơn, tên khách hoặc số điện thoại"
+                placeholder="Mã đơn, tên, SĐT... (nhiều mã: cách nhau dấu phẩy)"
+                title="Tra nhiều đơn cùng lúc: gõ các mã đơn / SĐT cách nhau dấu phẩy, VD: DH001, DH005, 0903998877"
+                aria-label="Tìm đơn hàng theo mã đơn, tên khách hoặc số điện thoại; nhiều giá trị cách nhau dấu phẩy"
                 value={search}
                 onChange={(e) => handleSearch(e.target.value)}
               />
@@ -718,7 +718,6 @@ export default function OrderList() {
                 {orders.map((o, idx) => {
                   const urgent = isUrgent(o);
                   const st = ORDER_STATUS[o.status] || {};
-                  const pay = PAYMENT_BADGE[o.payment_status] || PAYMENT_BADGE.Unpaid;
                   const canChangeStatus = o.next_statuses && o.next_statuses.length > 0;
                   const isNearBottom = idx >= orders.length - 2 && orders.length >= 3;
                   const isOpen = activeDropdownOrderId === o.order_id;

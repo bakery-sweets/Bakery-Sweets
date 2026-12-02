@@ -1,8 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import AdminHeader from "../components/AdminHeader";
 import { useNavigate, useParams, Link } from "react-router-dom";
-import { adminProductsApi } from "../../api/admin";
-import { clientProductsApi } from "../../api/client";
+import { adminCategoriesApi, adminProductsApi } from "../../api/admin";
 import { imageUrl, apiErrorMessage } from "../../utils/format";
 import popup from "../../utils/popup";
 
@@ -84,7 +83,7 @@ export default function ProductForm() {
     const loadData = async () => {
       try {
         const [cats, prods, product] = await Promise.all([
-          clientProductsApi.getCategories(),
+          adminCategoriesApi.getAll(), // đủ mọi loại, kể cả loại mới chưa có bánh
           adminProductsApi.getAll(),
           isEdit ? adminProductsApi.getById(id) : Promise.resolve(null),
         ]);

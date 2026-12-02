@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import AdminHeader from "../components/AdminHeader";
+import ProductTabs from "../components/ProductTabs";
 import { ExcelImportButtons, ExcelErrorTable } from "../components/ExcelImport";
 import { Link } from "react-router-dom";
-import { adminProductsApi } from "../../api/admin";
-import { clientProductsApi } from "../../api/client";
+import { adminCategoriesApi, adminProductsApi } from "../../api/admin";
 import { formatVND, imageUrl, apiErrorMessage, PRODUCT_STATUS } from "../../utils/format";
 import popup from "../../utils/popup";
 import { useRealtimeEvent } from "../../realtime/useRealtime";
@@ -38,7 +38,8 @@ export default function ProductList() {
 
   const loadData = useCallback(async () => {
     try {
-      const [prod, cats] = await Promise.all([adminProductsApi.getAll(), clientProductsApi.getCategories()]);
+      // Đủ mọi loại (kể cả loại mới chưa có bánh); trang khách chỉ thấy loại đang có bánh đang bán
+      const [prod, cats] = await Promise.all([adminProductsApi.getAll(), adminCategoriesApi.getAll()]);
       setProducts(prod.data);
       setApiCategories(cats.data);
       setError("");
@@ -177,6 +178,9 @@ export default function ProductList() {
             </Link>
           </div>
         </div>
+
+        {/* Bánh | Loại bánh */}
+        <ProductTabs />
 
         {/* Category Pills Filter */}
         <div className="admin-filter-tabs">

@@ -15,9 +15,8 @@ import AdminLogin from "./admin/pages/AdminLogin";
 import AdminRoute from "./admin/components/AdminRoute";
 import AdminLayout from "./admin/layouts/AdminLayout";
 import Dashboard from "./admin/pages/Dashboard";
-import ProductList from "./admin/pages/ProductList";
+import ProductCatalogPage from "./admin/pages/ProductCatalogPage";
 import ProductForm from "./admin/pages/ProductForm";
-import CategoryList from "./admin/pages/CategoryList";
 import OrderList from "./admin/pages/OrderList";
 import UserList from "./admin/pages/UserList";
 import Statistical from "./admin/pages/Statistical";
@@ -57,10 +56,11 @@ function App() {
             {/* Chỉ admin; nhân viên mở các trang này sẽ bị chuyển về Quản lý đơn hàng */}
             <Route element={<AdminRoute roles={ADMIN_ONLY} />}>
               <Route index element={<Dashboard />} />
-              <Route path="products" element={<ProductList />} />
+              <Route path="products" element={<ProductCatalogPage />} />
               <Route path="products/add" element={<ProductForm />} />
               <Route path="products/edit/:id" element={<ProductForm />} />
-              <Route path="categories" element={<CategoryList />} />
+              {/* Trang "Loại Bánh" cũ đã gộp vào tab của Danh Mục Bánh */}
+              <Route path="categories" element={<Navigate to="/admin/products?tab=categories" replace />} />
               <Route path="imports" element={<ImportReceiptList />} />
               {/* Voucher chương trình, mã dùng 1 lần & khuyến mãi sản phẩm gộp chung 1 trang, chọn tab bằng ?tab= */}
               <Route path="vouchers" element={<VoucherPage />} />

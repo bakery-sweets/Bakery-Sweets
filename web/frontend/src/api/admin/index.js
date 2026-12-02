@@ -50,12 +50,9 @@ export const adminCategoriesApi = {
 };
 
 export const adminOrdersApi = {
-  getAll: (params) => axiosClient.get("/admin/orders", { params }),
   getById: (id) => axiosClient.get(`/admin/orders/${id}`),
   // Một trang đơn hàng + số đơn từng tab: { tab, page, page_size, keyword, conditions }
   query: (body) => axiosClient.post("/admin/orders/query", body),
-  // Tìm kiếm nâng cao: conditions = [{ join: and | or, field, op, value }]
-  search: (conditions) => axiosClient.post("/admin/orders/search", { conditions }),
   updateStatus: (id, status, note) => axiosClient.patch(`/admin/orders/${id}/status`, { status, note }),
   confirmPayment: (id, note) => axiosClient.patch(`/admin/orders/${id}/payment`, { note }),
   // Hóa đơn bán hàng PDF (trả về Blob)
@@ -68,7 +65,6 @@ export const adminOrdersApi = {
 };
 
 export const adminUsersApi = {
-  getAll: (params) => axiosClient.get("/admin/users", { params }),
   create: (data) => axiosClient.post("/admin/users", data),
   update: (phone, data) => axiosClient.patch(`/admin/users/${phone}`, data),
   toggleStatus: (phone, data) => axiosClient.patch(`/admin/users/${phone}/status`, data),
@@ -87,7 +83,6 @@ export const adminStatisticalApi = {
 };
 
 export const adminImportReceiptsApi = {
-  getAll: (params) => axiosClient.get("/admin/import-receipts", { params }),
   getSuppliers: () => axiosClient.get("/admin/import-receipts/suppliers"),
   // Một trang phiếu nhập + số phiếu từng trạng thái: { tab, keyword, page, page_size }
   getPage: (params) => axiosClient.get("/admin/import-receipts/page", { params }),

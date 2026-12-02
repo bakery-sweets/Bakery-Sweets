@@ -1,10 +1,10 @@
 // Logic bộ lọc đơn hàng (không có giao diện): đổi lựa chọn của nhân viên thành điều kiện gửi lên
 // POST /admin/orders/query.
-//   - Giữa các mục (thời gian, thanh toán, mã đơn...)        -> VÀ hoặc HOẶC tùy lựa chọn "Đơn phải thỏa"
-//                                                               (mode "all" -> join "and", "any" -> join "or")
+//   - Giữa các mục (thời gian, thanh toán, mã đơn...)        -> VÀ   (join "and")
 //   - Chọn nhiều giá trị trong một mục (Tiền mặt, Momo)      -> HOẶC (op "in" = IN (...))
 //   - Một giá trị duy nhất (chỉ chọn "Chưa thanh toán")       -> =    (IN 1 phần tử = phép bằng)
 //   - Khoảng "từ ... đến ..."                                -> >= VÀ <=
+//   (HOẶC còn có ở ô tìm nhanh: gõ nhiều mã đơn / SĐT cách nhau dấu phẩy)
 import { formatVND, PAYMENT_METHOD, PAYMENT_STATUS } from "../../utils/format";
 
 export const EMPTY_FILTERS = {
@@ -18,10 +18,7 @@ export const EMPTY_FILTERS = {
   product: "",
   costFrom: "",
   costTo: "",
-  mode: "all",              // Giữa các mục: "all" = thỏa tất cả (VÀ) | "any" = thỏa ít nhất 1 (HOẶC)
 };
-
-export const MODE_JOIN_WORD = { all: "VÀ", any: "HOẶC" };
 
 export const DATE_FIELDS = { pickup_time: "Hẹn lấy", order_date: "Đặt" };
 export const DATE_PRESETS = [
@@ -41,7 +38,7 @@ const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 
 const dmy = (s) => s.split("-").reverse().join("/");
 
 // [từ ngày, đến ngày] dạng YYYY-MM-DD (một đầu có thể trống), null nếu không lọc thời gian
-export function dateRange(f, now = new Date()) {
+function dateRange(f, now = new Date()) {
   switch (f.datePreset) {
     case "today": return [iso(now), iso(now)];
     case "tomorrow": return [iso(addDays(now, 1)), iso(addDays(now, 1))];
@@ -58,23 +55,15 @@ const rangeText = (from, to, fmt) =>
 const labelsOf = (options, values) => values.map((v) => options.find((o) => o.value === v)?.label || v);
 
 // Chữ hiện trên từng nút; "" là mục chưa lọc
-export function dateLabel(f) {
+function dateLabel(f) {
   const range = dateRange(f);
   if (!range) return "";
   const preset = DATE_PRESETS.find((p) => p.key === f.datePreset);
   return `${DATE_FIELDS[f.dateField]}: ${f.datePreset === "custom" ? rangeText(range[0], range[1], dmy) : preset.label}`;
 }
-export const payLabel = (f) => [...labelsOf(METHOD_OPTIONS, f.methods), ...labelsOf(PAY_STATUS_OPTIONS, f.payStatus)].join(", ");
-export function moreLabel(f) {
-  const parts = [];
-  const code = f.code.trim().replace(/^#/, "");
-  if (code) parts.push(`Mã ${code}`);
-  if (f.product.trim()) parts.push(`Bánh "${f.product.trim()}"`);
-  if (f.costFrom !== "" || f.costTo !== "") parts.push(rangeText(f.costFrom, f.costTo, (v) => formatVND(v, "đ")));
-  return parts.join(" · ");
-}
-// Câu mô tả bộ lọc, các mục nối bằng "VÀ" / "HOẶC" theo chế độ đang chọn
-export const describeFilters = (f) => activeChips(f).map((c) => c.label).join(` ${MODE_JOIN_WORD[f.mode || "all"]} `);
+
+// Câu mô tả bộ lọc, các mục nối bằng "VÀ"
+export const describeFilters = (f) => activeChips(f).map((c) => c.label).join(" VÀ ");
 
 // Lỗi nhập liệu để hiện ngay trong ô chọn ("" là hợp lệ)
 export function filterError(f) {
@@ -107,11 +96,9 @@ function conditionGroups(f) {
   return groups;
 }
 
-// Điều kiện đầu mỗi nhóm nối với nhóm trước bằng VÀ / HOẶC theo chế độ; các điều kiện còn lại trong nhóm nối VÀ.
-// Máy chủ tính VÀ trước HOẶC (giống SQL) nên "A1 VÀ A2 HOẶC B" = (A1 VÀ A2) HOẶC B: khoảng từ - đến luôn đi cùng nhau.
+// Mọi điều kiện nối với nhau bằng VÀ
 export function toConditions(f) {
-  const join = f.mode === "any" ? "or" : "and";
-  return conditionGroups(f).flatMap((group) => group.map((cond, i) => ({ join: i === 0 ? join : "and", ...cond })));
+  return conditionGroups(f).flatMap((group) => group.map((cond) => ({ join: "and", ...cond })));
 }
 
 // Từng điều kiện đang lọc thành một nhãn có nút ✕: { key, label, clear: phần cần đặt lại khi bỏ nhãn }
