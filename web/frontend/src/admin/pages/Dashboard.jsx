@@ -2,12 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminHeader from "../components/AdminHeader";
 import { Link } from "react-router-dom";
 import useAdminAuthStore from "../../store/adminAuthStore";
-import { adminDashboardApi, adminOrdersApi, adminProductsApi } from "../../api/admin";
+import { adminDashboardApi, adminProductsApi } from "../../api/admin";
 import { formatVND, formatDateTime, apiErrorMessage, ORDER_STATUS, PAYMENT_METHOD } from "../../utils/format";
 import { useRealtimeEvent } from "../../realtime/useRealtime";
 import "./Dashboard.css";
 
-const ACTIVE_STATUSES = ["Pending", "Processing", "Ready"];
 const EVENT_ICONS = [
   { box: "peach", icon: "gift-outline" },
   { box: "mint", icon: "leaf-outline" },
@@ -18,8 +17,8 @@ const productStock = (p) => p.sizes.reduce((s, sz) => s + sz.stock_quantity, 0);
 
 export default function Dashboard() {
   const { user } = useAdminAuthStore();
+  // Số liệu năm hiện tại do máy chủ tính sẵn (kèm 3 đơn sắp tới & 5 đơn mới nhất) — không tải danh sách đơn lên trình duyệt
   const [overview, setOverview] = useState(null);
-  const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -27,13 +26,8 @@ export default function Dashboard() {
 
   const loadData = useCallback(async () => {
     try {
-      const [ov, ord, prod] = await Promise.all([
-        adminDashboardApi.getOverview(),
-        adminOrdersApi.getAll(),
-        adminProductsApi.getAll(),
-      ]);
+      const [ov, prod] = await Promise.all([adminDashboardApi.getOverview(), adminProductsApi.getAll()]);
       setOverview(ov.data);
-      setOrders(ord.data);
       setProducts(prod.data);
       setError("");
     } catch (err) {
@@ -51,30 +45,8 @@ export default function Dashboard() {
   useRealtimeEvent(["new_order", "order_updated", "stock_updated", "products_changed"], () => loadData());
 
   const stats = useMemo(() => {
-    const validOrders = orders.filter((o) => o.status !== "Cancelled");
-    const completedCount = orders.filter((o) => o.status === "Completed").length;
-    const activeOrders = orders.filter((o) => ACTIVE_STATUSES.includes(o.status));
-    const paidCount = validOrders.filter((o) => o.payment_status === "Paid").length;
-    const paidRate = validOrders.length ? (paidCount / validOrders.length) * 100 : 0;
-
-    const soldByProduct = {};
-    validOrders.forEach((o) =>
-      o.details.forEach((d) => {
-        soldByProduct[d.product_id] = soldByProduct[d.product_id] || { name: d.product_name, qty: 0 };
-        soldByProduct[d.product_id].qty += d.quantity;
-      })
-    );
-    const topEntry = Object.entries(soldByProduct).sort((a, b) => b[1].qty - a[1].qty)[0];
-    let topProduct = null;
-    if (topEntry) {
-      const p = products.find((x) => x.product_id === Number(topEntry[0]));
-      topProduct = { ...topEntry[1], stock: p ? productStock(p) : null };
-    }
-
-    const upcoming = [...activeOrders]
-      .sort((a, b) => new Date(a.pickup_time || 0) - new Date(b.pickup_time || 0))
-      .slice(0, 3);
-    const latest = [...orders].sort((a, b) => new Date(b.order_date) - new Date(a.order_date)).slice(0, 5);
+    const top = overview?.top_product;
+    const topProduct = top ? { name: top.name, qty: top.quantity, stock: top.stock } : null;
 
     const maxStock = Math.max(1, ...products.map(productStock));
     const lowStock = products
@@ -85,8 +57,17 @@ export default function Dashboard() {
       .sort((a, b) => a.stock - b.stock)
       .slice(0, 3);
 
-    return { completedCount, activeOrders, paidRate, topProduct, upcoming, latest, lowStock };
-  }, [orders, products]);
+    return {
+      completedCount: overview?.completed_orders ?? 0,
+      activeCount: overview?.active_orders ?? 0,
+      paidRate: overview?.paid_rate ?? 0,
+      topProduct,
+      upcoming: overview?.upcoming ?? [],
+      latest: overview?.latest ?? [],
+      lowStock,
+    };
+  }, [overview, products]);
+  const year = overview?.year ?? new Date().getFullYear();
 
   // 1. Dữ liệu nhịp độ theo khung giờ từ Backend API
   const hourlySlots = useMemo(() => {
@@ -170,10 +151,14 @@ export default function Dashboard() {
         <div className="admin-page-header-row">
           <div className="admin-page-title-group">
             <h1>Tổng Quan Kinh Doanh</h1>
-            <p>Xin chào {user?.email || "Admin"}! Dưới đây là tổng hợp tình hình hoạt động của tiệm.</p>
+            <p>Xin chào {user?.email || "Admin"}! Dưới đây là tổng hợp tình hình hoạt động của tiệm trong năm {year}.</p>
           </div>
 
           <div className="admin-page-actions">
+            <Link to="/admin/statistical" className="btn-pill-outline" title="Xem theo ngày / tháng / quý / năm, các năm trước, xuất Excel">
+              <ion-icon name="bar-chart-outline"></ion-icon>
+              <span>Xem thống kê chi tiết</span>
+            </Link>
             <Link to="/admin/orders?create=true" className="btn-pill-primary">
               <ion-icon name="add"></ion-icon>
               <span>Tạo Đơn Nhanh</span>
@@ -192,7 +177,7 @@ export default function Dashboard() {
           {/* Hero Card: Tổng doanh thu */}
           <div className="dashboard-hero-card">
             <div className="kpi-card-header">
-              <span className="kpi-label">TỔNG DOANH THU (ĐƠN HOÀN TẤT)</span>
+              <span className="kpi-label">DOANH THU NĂM {year} (ĐƠN HOÀN TẤT)</span>
               <Link to="/admin/statistical" className="kpi-circle-arrow" title="Xem báo cáo chi tiết doanh thu">
                 <ion-icon name="arrow-forward-outline" style={{ transform: "rotate(-45deg)" }}></ion-icon>
               </Link>
@@ -210,7 +195,7 @@ export default function Dashboard() {
           {/* Card 2: Đơn bánh hoàn thành */}
           <div className="kpi-card-white">
             <div className="kpi-card-header">
-              <span className="kpi-label">ĐƠN BÁNH HOÀN THÀNH</span>
+              <span className="kpi-label">ĐƠN HOÀN THÀNH NĂM {year}</span>
               <Link to="/admin/orders" className="kpi-circle-arrow" title="Xem danh sách đơn hàng">
                 <ion-icon name="arrow-forward-outline" style={{ transform: "rotate(-45deg)" }}></ion-icon>
               </Link>
@@ -218,8 +203,8 @@ export default function Dashboard() {
             <div>
               <div className="kpi-big-value">{loading ? "..." : stats.completedCount} <span style={{ fontSize: "18px", fontWeight: "600", color: "#64748b" }}>đơn</span></div>
               <div className="kpi-footer-row" style={{ justifyContent: "space-between" }}>
-                <span style={{ color: "#64748b", fontWeight: "600" }}>+{stats.activeOrders.length} đơn đang chuẩn bị &amp; chờ nhận</span>
-                <span className="badge-pill mint">{overview?.total_orders ?? 0} tổng đơn</span>
+                <span style={{ color: "#64748b", fontWeight: "600" }}>+{stats.activeCount} đơn đang chuẩn bị &amp; chờ nhận</span>
+                <span className="badge-pill mint">{overview?.total_orders ?? 0} đơn trong năm</span>
               </div>
             </div>
           </div>
@@ -227,7 +212,7 @@ export default function Dashboard() {
           {/* Card 3: Tỷ lệ đã thanh toán */}
           <div className="kpi-card-white">
             <div className="kpi-card-header">
-              <span className="kpi-label">TỶ LỆ ĐÃ THANH TOÁN</span>
+              <span className="kpi-label">ĐÃ THANH TOÁN (NĂM {year})</span>
               <Link to="/admin/orders" className="kpi-circle-arrow" title="Xem trạng thái thanh toán đơn hàng">
                 <ion-icon name="arrow-forward-outline" style={{ transform: "rotate(-45deg)" }}></ion-icon>
               </Link>
@@ -244,7 +229,7 @@ export default function Dashboard() {
           {/* Card 4: Bán chạy nhất */}
           <div className="kpi-card-white">
             <div className="kpi-card-header">
-              <span className="kpi-label">BÁN CHẠY NHẤT</span>
+              <span className="kpi-label">BÁN CHẠY NHẤT NĂM {year}</span>
               <Link to="/admin/products" className="kpi-circle-arrow" title="Xem danh sách sản phẩm">
                 <ion-icon name="arrow-forward-outline" style={{ transform: "rotate(-45deg)" }}></ion-icon>
               </Link>
@@ -499,7 +484,7 @@ export default function Dashboard() {
                   <h3>Đơn Hàng &amp; Hẹn Nhận Bánh</h3>
                   <p>Lịch nhận bánh tại quầy sắp tới</p>
                 </div>
-                <span className="badge-pill pink">{stats.activeOrders.length} đơn chờ nhận</span>
+                <span className="badge-pill pink">{stats.activeCount} đơn chờ nhận</span>
               </div>
 
               <div className="event-order-list">
@@ -699,7 +684,7 @@ export default function Dashboard() {
             </div>
 
             <Link
-              to="/admin/import-receipts"
+              to="/admin/imports?create=true"
               className="btn-pill-outline"
               style={{ width: "100%", justifyContent: "center", textDecoration: "none" }}
             >

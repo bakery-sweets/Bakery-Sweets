@@ -47,7 +47,7 @@ def get_stats_overview(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
-    overview = AdminStatsService.get_dashboard_overview(db)
+    overview, _, _ = AdminStatsService.get_dashboard_overview(db)
     return ResponseBase(data=overview)
 
 @router.get("/report", response_model=ResponseBase[RevenueReportOut], summary="Báo cáo doanh thu từ ngày đến ngày")
