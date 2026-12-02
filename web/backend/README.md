@@ -88,7 +88,7 @@ web/backend/
 3. **Cấu hình file `.env`** (bắt buộc: `DB_PASSWORD`, `SECRET_KEY`, `INTERNAL_API_KEY` không có giá trị mặc định):
    ```bash
    cp .env.example .env
-   # Điền mật khẩu DB và khóa bí mật (giống với mobile/backend và realtime)
+   # Điền mật khẩu DB và khóa bí mật (giống với realtime)
    ```
 
 4. **Khởi chạy Server:**

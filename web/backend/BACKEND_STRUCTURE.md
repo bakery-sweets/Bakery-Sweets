@@ -31,7 +31,7 @@
 Backend được thiết kế theo mô hình **3 lớp phân tách trách nhiệm (Layered Clean Architecture)**:
 1. **API Router / Controller (`app/api/`)**: Tiếp nhận HTTP request từ React frontend, xác thực quyền (Admin / Customer) qua `deps.py`, kiểm định tham số đầu vào qua Pydantic Schema và trả về JSON chuẩn.
 2. **Business Service Layer (`app/services/`)**: Chứa toàn bộ logic nghiệp vụ (tính toán tiền, giảm giá voucher, trừ tồn kho, cập nhật lịch sử trạng thái đơn hàng, thống kê số liệu).
-3. **Data Access / ORM Layer (`thesweets_common.models` & `app/database/`)**: Khai báo ánh xạ các bảng CSDL MySQL/MariaDB qua SQLAlchemy ORM và quản lý vòng đời Session kết nối. ORM models nằm ở package dùng chung `common/thesweets_common/models/` để Web Backend, Mobile Backend và Realtime Server không định nghĩa lặp lại cùng một bảng.
+3. **Data Access / ORM Layer (`thesweets_common.models` & `app/database/`)**: Khai báo ánh xạ các bảng CSDL MySQL/MariaDB qua SQLAlchemy ORM và quản lý vòng đời Session kết nối. ORM models nằm ở package dùng chung `common/thesweets_common/models/` để Web Backend và Realtime Server không định nghĩa lặp lại cùng một bảng.
 
 Quy tắc phụ thuộc giữa các tầng (chỉ gọi tầng ngay bên dưới):
 - Router **không** truy vấn CSDL trực tiếp (`db.query`, `db.add`, `db.commit`...), mọi thao tác dữ liệu đều qua `app/services/`.
@@ -175,7 +175,7 @@ Quản lý việc kết nối và cung cấp phiên làm việc với MariaDB / 
 
 ## 6. ORM Models CSDL (`common/thesweets_common/models/`)
 
-Package dùng chung cho cả 3 server Python (import bằng `from thesweets_common.models.user import User`). Trong Docker được nạp qua `additional_contexts` + volume `/common`; chạy local thì `pip install -e ../../common`. Chứa các class SQLAlchemy tương ứng 1-1 với cấu trúc các bảng trong cơ sở dữ liệu (`database/createTable.sql`).
+Package dùng chung cho Web Backend và Realtime Server (import bằng `from thesweets_common.models.user import User`). Trong Docker được nạp qua `additional_contexts` + volume `/common`; chạy local thì `pip install -e ../../common`. Chứa các class SQLAlchemy tương ứng 1-1 với cấu trúc các bảng trong cơ sở dữ liệu (`database/createTable.sql`).
 
 | File | Entity / Class Model | Chức năng & Quan hệ CSDL |
 | :--- | :--- | :--- |

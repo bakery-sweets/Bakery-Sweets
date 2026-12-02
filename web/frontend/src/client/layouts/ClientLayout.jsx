@@ -29,14 +29,14 @@ export default function ClientLayout() {
   // Kết nối realtime: khách vãng lai vẫn nhận tồn kho / sản phẩm, đã đăng nhập nhận thêm sự kiện riêng
   useRealtimeConnection(token);
 
-  // Giỏ hàng vừa đổi trên thiết bị khác (App hoặc tab khác)
+  // Giỏ hàng vừa đổi trên thiết bị hoặc tab khác
   useRealtimeEvent("cart_updated", () => {
     if (useAuthStore.getState().token) fetchCart().catch(() => {});
   });
 
   useRealtimeEvent("stock_updated", (e) => useCartStore.getState().applyStock(e.items));
 
-  // Thông tin cá nhân vừa sửa trên App hoặc tab khác
+  // Thông tin cá nhân vừa sửa trên thiết bị hoặc tab khác
   useRealtimeEvent("profile_updated", () => {
     const { token: current, setUser } = useAuthStore.getState();
     if (!current) return;

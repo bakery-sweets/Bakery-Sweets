@@ -1,6 +1,6 @@
 # Kịch bản kiểm thử toàn hệ thống — The Sweets
 
-Tài liệu dành cho người/agent chạy kiểm thử end-to-end: Web khách hàng → Web quản trị → API Mobile → Realtime.
+Tài liệu dành cho người/agent chạy kiểm thử end-to-end: Web khách hàng → Web quản trị → Realtime.
 Mỗi kịch bản có mã (VD `GST-03`), mức ưu tiên **[P1]** (chức năng cốt lõi, phải chạy) / **[P2]** (biên, lỗi nhập liệu) và **kết quả mong đợi**.
 
 > ⚠️ **ĐÃ BIẾT LỆCH**: kịch bản ghi lại một chỗ code hiện tại chưa chặn / chưa làm đúng nghiệp vụ.
@@ -15,11 +15,10 @@ Mỗi kịch bản có mã (VD `GST-03`), mức ưu tiên **[P1]** (chức năng
 |---|---|
 | Web khách hàng & quản trị (React) | http://localhost:3000 — quản trị: `/admin` |
 | Web API | http://localhost:5000/api (`/api/client/*`, `/api/admin/*`), tài liệu `/docs` |
-| Mobile API | http://localhost:8000/api/v1 — qua gateway: http://localhost:8080/api/v1 |
-| Realtime WebSocket | ws://localhost:8001/ws?token=… (qua gateway: ws://localhost:8080/ws) |
+| Realtime WebSocket | ws://localhost:8001/ws?token=… |
 | MariaDB | localhost:3308 (container `thesweets_db`) |
 
-1. `docker compose up -d --build`, chờ các container chạy ổn, xem log `web_backend`, `mobile_backend`, `realtime`, `web_frontend` không có lỗi khởi động.
+1. `docker compose up -d --build`, chờ các container chạy ổn, xem log `web_backend`, `realtime`, `web_frontend` không có lỗi khởi động.
 2. DB đã có dữ liệu cũ (volume Docker không chạy lại script khởi tạo) → chạy lần lượt các migration chưa áp dụng:
    ```
    docker exec -i thesweets_db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" thesweets_db' < database/migrations/004_product_promotions_single_use_vouchers.sql
@@ -61,9 +60,9 @@ Mỗi kịch bản có mã (VD `GST-03`), mức ưu tiên **[P1]** (chức năng
 - **AUTH-04 [P1]** Nhận lại tài khoản ẩn: đặt hàng không đăng nhập bằng SĐT X (`GST-01`) → đăng ký bằng SĐT X → thông báo kèm "… N đơn hàng bạn đã đặt … đã có trong tài khoản", đăng nhập → trang Hóa đơn thấy các đơn đã đặt.
 - **AUTH-05 [P2]** Đăng nhập bằng SĐT của tài khoản ẩn (chưa đăng ký) → gợi ý "Số điện thoại này đã có đơn đặt tại cửa hàng nhưng chưa có tài khoản. Vui lòng đăng ký…".
 - **AUTH-06 [P1]** Đăng nhập đúng → về trang chủ (hoặc trang `from` nếu được chuyển từ trang thanh toán), giỏ tạm được đẩy lên tài khoản; sai mật khẩu → "Số điện thoại hoặc mật khẩu không chính xác".
-- **AUTH-07 [P1]** Tài khoản bị khóa đăng nhập → "Tài khoản của bạn đã bị khóa. Lý do: …" (kèm lý do admin ghi, web & app). Đang đăng nhập mà admin khóa (`USR-05`) → web tự đăng xuất, về `/login`, hiện "Tài khoản đã bị khóa" kèm lý do.
+- **AUTH-07 [P1]** Tài khoản bị khóa đăng nhập → "Tài khoản của bạn đã bị khóa. Lý do: …" (kèm lý do admin ghi). Đang đăng nhập mà admin khóa (`USR-05`) → web tự đăng xuất, về `/login`, hiện "Tài khoản đã bị khóa" kèm lý do.
 - **AUTH-08 [P2]** Đăng xuất → xóa phiên & giỏ tạm trên máy (giỏ trên server vẫn còn khi đăng nhập lại).
-- **AUTH-09 [P1]** Đăng ký (web & app) với SĐT sai định dạng (`abc`, `123`) → "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0"; mật khẩu < 6 ký tự → "Mật khẩu phải có ít nhất 6 ký tự"; họ hoặc tên trống → "Vui lòng nhập đầy đủ họ và tên". Form web báo ngay trước khi gửi.
+- **AUTH-09 [P1]** Đăng ký với SĐT sai định dạng (`abc`, `123`) → "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0"; mật khẩu < 6 ký tự → "Mật khẩu phải có ít nhất 6 ký tự"; họ hoặc tên trống → "Vui lòng nhập đầy đủ họ và tên". Form web báo ngay trước khi gửi.
 - **AUTH-10 [P2] ⚠️** Checkbox "Ghi nhớ đăng nhập" không có tác dụng; link "Quên mật khẩu?" trỏ tới `#`.
 - **AUTH-11 [P2] ⚠️** Đăng xuất không vô hiệu token: dùng lại token cũ gọi `GET /api/client/auth/me` vẫn thành công tới khi hết hạn (24h).
 - **PROF-01 [P2]** `PUT /api/client/profile` đổi tên → web cập nhật ngay (sự kiện `profile_updated`); đổi email trùng người khác → "Email này đã được sử dụng bởi tài khoản khác".
@@ -96,15 +95,16 @@ Mỗi kịch bản có mã (VD `GST-03`), mức ưu tiên **[P1]** (chức năng
 - **PPR-01 [P1]** Admin tạo khuyến mãi -15% chỉ cho **size M** của 1 bánh có S/M/L → thẻ bánh hiện nhãn "**Khuyến mãi -15% size M**" ở góc dưới trái ảnh; giá trên thẻ là giá size M sau giảm, gạch giá gốc, ghi tên size; nút thêm nhanh thêm đúng size M.
 - **PPR-02 [P1]** Khuyến mãi -10% **mọi size** → nhãn "Khuyến mãi -10% mọi size"; hai size khác mức (S -15%, M -10%) → "Khuyến mãi S -15% · M -10%"; bánh chỉ có 1 size → "Khuyến mãi -10%".
 - **PPR-03 [P1]** Hai khuyến mãi chồng nhau cho cùng size (15% size S và 10% mọi size) → size S áp **15%** (lấy mức cao nhất), size khác 10%.
-- **PPR-04 [P1]** Khách **không bao giờ** thấy lý do khuyến mãi: không có chữ "sắp hết hạn", "hạn dùng", icon đồng hồ cát ở thẻ, chi tiết, giỏ, thanh toán, hóa đơn PDF; JSON `/api/client/products`, `/api/client/cart`, `/api/v1/products` không có field `promo_type`.
+- **PPR-04 [P1]** Khách **không bao giờ** thấy lý do khuyến mãi: không có chữ "sắp hết hạn", "hạn dùng", icon đồng hồ cát ở thẻ, chi tiết, giỏ, thanh toán, hóa đơn PDF; JSON `/api/client/products`, `/api/client/cart` không có field `promo_type`.
 - **PPR-05 [P1]** Chi tiết bánh: chọn size được giảm → giá giảm, giá gốc gạch, "Khuyến mãi -15%", "Khuyến mãi đến HH:mm dd/MM" (dấu "/", VD 23:59 27/11); chọn size không giảm → vẫn thấy dòng "Khuyến mãi -15%: Size M"; nút size hiện "-15%".
 - **PPR-06 [P2]** Size được giảm hết hàng → nhãn khuyến mãi trên thẻ biến mất.
-- **PPR-07 [P1]** Tạm dừng / xóa khuyến mãi, hoặc tới thời điểm kết thúc → giá về bình thường ở web, giỏ, POS, app; khuyến mãi có ngày bắt đầu ở tương lai → chưa áp dụng ("Sắp diễn ra").
+- **PPR-07 [P1]** Tạm dừng / xóa khuyến mãi, hoặc tới thời điểm kết thúc → giá về bình thường ở web, giỏ, POS; khuyến mãi có ngày bắt đầu ở tương lai → chưa áp dụng ("Sắp diễn ra").
 - **PPR-08 [P1]** Đặt đơn có bánh đang giảm → `order_detail.price` = giá sau giảm, `original_price` = giá niêm yết; hóa đơn PDF ghi "Khuyến mãi · giá gốc …". Sau đó tắt khuyến mãi → đơn cũ giữ nguyên giá đã bán.
 
 ## 5. Thanh toán — khách đã đăng nhập
 
 - **CHK-01 [P1]** Đặt đơn COD với giờ lấy hợp lệ → modal thành công (mã đơn, người nhận, giờ lấy, tổng tiền), giỏ trống, tồn kho giảm, admin nhận chuông + toast "Có đơn hàng mới".
+  Mã đơn mọi kênh (web, tại quầy) cùng dạng `DH` + 6 ký tự hex in hoa (VD `DH3EA86D`), có kiểm tra trùng.
 - **CHK-02 [P1]** Chọn "Chuyển khoản" → đơn tạo với trạng thái thanh toán "Đã thanh toán" (mô phỏng).
 - **CHK-03 [P1]** Giờ lấy: quá khứ, ngoài 07:30–21:30, quá 30 ngày → bị chặn với thông báo tương ứng; nút "+30 phút/+1 giờ/+2 giờ" rơi ngoài giờ mở cửa → cảnh báo tiệm đã đóng cửa.
 - **CHK-04 [P2]** Ghi chú vi phạm (201 ký tự, 51 chữ, chữ 26 ký tự, "aaaaa") → bị chặn ở web và API.
@@ -244,36 +244,14 @@ Mỗi kịch bản có mã (VD `GST-03`), mức ưu tiên **[P1]** (chức năng
 
 - **RT-01 [P1]** Hai trình duyệt: khách A đặt bánh cuối cùng của 1 size → trang chi tiết/giỏ của khách B cập nhật tồn kho ngay (`stock_updated`).
 - **RT-02 [P1]** Admin sửa/ngừng bán bánh → trang chủ, thực đơn, chi tiết của khách tự tải lại (`products_changed`).
-- **RT-03 [P1]** Đơn mới từ web khách / app / điện thoại → trang admin kêu "ting ting" + toast có nguồn ("· đặt từ App", "· qua điện thoại").
+- **RT-03 [P1]** Đơn mới từ web khách / điện thoại → trang admin kêu "ting ting" + toast có nguồn ("· qua điện thoại").
 - **RT-04 [P2]** WebSocket: kết nối không token → `{"event":"connected","authenticated":false}`; token khách → `authenticated:true,is_staff:false`; token admin → `is_staff:true`; gửi `{"type":"ping"}` → `{"type":"pong"}`.
 - **RT-05 [P2]** `POST http://localhost:8001/internal/events` không có / sai header `X-Internal-Key` → 403 "Sai khóa nội bộ".
 - **RT-06 [P2]** Tắt container `realtime` → đặt hàng, đổi trạng thái vẫn thành công (chỉ mất cập nhật tức thời); bật lại → web tự kết nối lại sau ~5 giây.
 
-## 20. API Mobile (app Flutter)
+## 20. Đồng thời & bảo mật
 
-Gọi qua gateway `http://localhost:8080/api/v1` với header `Authorization: Bearer <token>`.
-
-- **MOB-01 [P1]** `POST /auth/login` bằng SĐT hoặc email; sai → 401; bị khóa → 403; tài khoản ẩn → gợi ý đăng ký. `POST /auth/register` trả token ngay; nhận lại tài khoản ẩn giữ đơn cũ.
-- **MOB-02 [P1]** `GET /products` chỉ bánh Available, giá đã trừ khuyến mãi kèm `original_price`, `discount_percentage`, `promo_end_date` (không có `promo_type`); `GET /products/{id}`.
-- **MOB-03 [P1]** Giỏ: thêm (kiểm tra tồn cộng dồn với món thêm từ web), sửa (0 → xóa), xóa, xóa hết; giỏ dùng chung với web (thêm ở app, web thấy và ngược lại).
-- **MOB-04 [P1]** `POST /orders` với `promotion_id` → giảm đúng mức; giá theo khuyến mãi sản phẩm; tồn giảm; admin web kêu chuông "· đặt từ App"; khách nhận thông báo "Đặt hàng thành công".
-- **MOB-05 [P1]** `GET /orders`: khách chỉ thấy đơn của mình, staff/admin thấy tất cả; xem đơn người khác → 403.
-- **MOB-06 [P2]** `GET /promotions`, `GET /notifications`, `PUT /notifications/{id}/read` (của người khác → 404), `PUT /notifications/read-all`.
-- **MOB-07 [P2]** `POST /upload` (staff): đuôi sai → lỗi; > 10MB → lỗi (qua gateway có thể 413).
-- **MOB-08 [P1]** `POST /orders` kiểm tra dữ liệu như web, lỗi trả **400 dạng chuỗi** (App hiện được):
-  `quantity` 0 / âm → "Số lượng mỗi món phải từ 1 trở lên" và **tồn kho không đổi**; `items` rỗng → "Đơn hàng phải có ít nhất 1 sản phẩm bánh";
-  SĐT người nhận sai → "Số điện thoại người nhận phải gồm đúng 10 chữ số và bắt đầu bằng 0" (khoảng trắng trong SĐT được bỏ);
-  tên < 2 ký tự → "Vui lòng nhập họ tên người nhận…"; `payment_method` ngoài COD/Banking/Momo/Credit Card/VNPay → "Hình thức thanh toán không hợp lệ…";
-  ghi chú đơn / ghi chú món vi phạm quy tắc ghi chú (mục 0.4) → bị chặn.
-- **MOB-09 [P1]** `PUT /orders/{id}/status` (staff) theo đúng luật web admin: chỉ chuyển bước hợp lệ (Pending→Processing→Ready→Completed, hủy từ 3 trạng thái đầu) — sai bước → "Không thể chuyển đơn hàng từ 'X' sang 'Y'";
-  hủy bắt buộc lý do ("Vui lòng nhập lý do hủy đơn hàng"), **hoàn tồn kho** và hoàn mã dùng 1 lần; Hoàn tất đơn COD chưa thu → tự chuyển Paid ("Đã thu tiền mặt khi giao bánh"), đơn chuyển khoản chưa thanh toán → "Đơn hàng chưa được xác nhận thanh toán, không thể hoàn tất"; khách gọi API này → 403.
-- **MOB-10 [P2]** Khách / chưa đăng nhập gọi `GET /products?status=All` (hoặc Hidden) → chỉ nhận bánh đang bán; `GET /products/{id}` bánh ẩn → 404; tài khoản admin/staff vẫn xem được tất cả.
-  Mã đơn mọi kênh (web, tại quầy, app) cùng dạng `DH` + 6 ký tự hex in hoa (VD `DH3EA86D`), có kiểm tra trùng.
-- **MOB-11 [P2] ⚠️** App mobile chưa hỗ trợ nhập mã dùng 1 lần (chỉ chọn voucher chương trình theo `promotion_id`).
-
-## 21. Đồng thời & bảo mật
-
-- **SEC-01 [P1]** 2 khách đặt cùng lúc bánh cuối cùng (web + web, web + app) → chỉ 1 đơn thành công, tồn kho không âm.
+- **SEC-01 [P1]** 2 khách đặt cùng lúc bánh cuối cùng (web + web, web + tại quầy) → chỉ 1 đơn thành công, tồn kho không âm.
 - **SEC-02 [P1]** Khách gọi API admin bằng token khách → 401/403; khách xem/hủy/tải hóa đơn đơn của người khác → 404.
 - **SEC-03 [P2]** Token hết hạn / sửa chữ ký → 401 "Token không hợp lệ hoặc đã hết hạn".
 - **SEC-04 [P2]** Gửi giá thấp hơn trong request đặt hàng web (`items` không có trường giá) → server luôn tính theo giá DB.
@@ -281,7 +259,7 @@ Gọi qua gateway `http://localhost:8080/api/v1` với header `Authorization: Be
 
 ---
 
-## 22. Báo cáo kết quả
+## 21. Báo cáo kết quả
 
 1. Bảng: **Mã kịch bản | Kết quả (Đạt / Lỗi / Bỏ qua) | Mô tả lỗi | Screenshot / request-response**.
 2. Mục **"Lỗi / thiếu sót"**: gom các kịch bản ⚠️ đã xác nhận + lỗi mới phát hiện, sắp theo mức độ nghiêm trọng.

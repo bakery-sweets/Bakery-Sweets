@@ -12,7 +12,7 @@ from app.services.realtime_service import RealtimeService
 
 
 def _notify_cart_changed(user: User) -> None:
-    # Báo các thiết bị khác của cùng tài khoản (App / tab Web khác) tải lại giỏ hàng
+    # Báo các thiết bị khác của cùng tài khoản (thiết bị / tab Web khác) tải lại giỏ hàng
     RealtimeService.to_user(user.phone, "cart_updated")
 
 

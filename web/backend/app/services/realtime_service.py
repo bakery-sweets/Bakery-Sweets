@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 class RealtimeService:
     """
     Gửi sự kiện tới Realtime Server (WebSocket chạy riêng) qua API nội bộ,
-    để App Flutter và Web React đang mở cùng nhận được.
+    để các trang Web React đang mở cùng nhận được.
     Gửi ở thread nền ("bắn rồi quên"): Realtime Server không chạy cũng không làm hỏng nghiệp vụ.
     """
 

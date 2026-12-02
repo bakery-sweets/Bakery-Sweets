@@ -15,7 +15,7 @@ PASSWORD_MIN_LENGTH = 6
 
 
 def validate_register_fields(phone: str, password: str, first_name: str, last_name: str) -> None:
-    """Luật đăng ký dùng chung Web & App (trước đây backend nhận cả SĐT "abc", mật khẩu 1 ký tự)."""
+    """Luật đăng ký tài khoản khách (trước đây backend nhận cả SĐT "abc", mật khẩu 1 ký tự)."""
     if not PHONE_PATTERN.match(phone or ""):
         raise BadRequestError("Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0")
     if len(password or "") < PASSWORD_MIN_LENGTH:

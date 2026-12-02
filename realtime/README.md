@@ -1,6 +1,6 @@
 # Realtime Server — Python FastAPI WebSocket
 
-Server WebSocket dùng chung cho Web React và App Flutter. Web Backend và Mobile Backend không giữ kết nối WebSocket; khi có sự kiện, chúng gọi API nội bộ của server này để phát tới client.
+Server WebSocket cho Web React. Web Backend không giữ kết nối WebSocket; khi có sự kiện, nó gọi API nội bộ của server này để phát tới client.
 
 ## Cổng chạy
 - **WebSocket:** ws://localhost:8001/ws (`?token=<JWT>` để nhận sự kiện riêng của tài khoản)

@@ -8,13 +8,13 @@ from app.services.connection_manager import manager
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    description="Realtime Server (WebSocket) dùng chung cho Web React và App Flutter của Tiệm Bánh The Sweets",
+    description="Realtime Server (WebSocket) cho Web React của Tiệm Bánh The Sweets",
     version=settings.VERSION,
     docs_url="/docs",
     redoc_url="/redoc",
 )
 
-# /ws: client (Web, App) kết nối; /internal/events: Web Backend & Mobile Backend gửi sự kiện
+# /ws: client Web kết nối; /internal/events: Web Backend gửi sự kiện
 app.include_router(websocket_router)
 app.include_router(internal_router)
 

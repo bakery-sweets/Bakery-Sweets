@@ -59,7 +59,7 @@ const roundUpQuarter = (d) => {
 };
 
 // Giờ mở cửa của tiệm: giờ hẹn lấy bánh phải nằm trong khoảng này
-// (đồng bộ với backend _validate_pickup_time, trang Pay.jsx và App)
+// (đồng bộ với backend _validate_pickup_time và trang Pay.jsx)
 const OPEN_TIME = "07:30";
 const CLOSE_TIME = "21:30";
 const OPENING_HOURS_LABEL = `${OPEN_TIME} - ${CLOSE_TIME}`;

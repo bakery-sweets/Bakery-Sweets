@@ -5,8 +5,6 @@ Tài khoản ẩn của khách đặt bánh qua nhân viên (gọi điện / t�
   và mật khẩu ngẫu nhiên (không ai đăng nhập được).
 - Sau đó khách tự đăng ký bằng đúng SĐT đó -> tài khoản ẩn được chuyển thành tài khoản thật,
   giữ nguyên các đơn đã đặt.
-
-Mobile Backend dùng chung DB nên có bản sao các hằng số này (mobile/backend/app/services/auth_service.py).
 """
 from typing import Optional
 from thesweets_common.models.user import User

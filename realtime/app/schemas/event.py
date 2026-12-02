@@ -2,7 +2,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, model_validator
 
 class RealtimeEventIn(BaseModel):
-    """Sự kiện do Web Backend / Mobile Backend gửi sang để phát tới các kết nối WebSocket"""
+    """Sự kiện do Web Backend gửi sang để phát tới các kết nối WebSocket"""
     target: Literal["user", "staff", "all"]
     phone: Optional[str] = None
     event: str

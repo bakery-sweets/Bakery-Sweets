@@ -22,7 +22,7 @@ GUEST_MAX_PENDING_ORDERS = 3
 VN_TZ = timezone(timedelta(hours=7))
 PICKUP_CLOCK_SKEW = timedelta(minutes=5)
 PICKUP_MAX_AHEAD = timedelta(days=30)
-# Giờ mở cửa của tiệm: giờ lấy bánh phải nằm trong khoảng này (đồng bộ với Web & App)
+# Giờ mở cửa của tiệm: giờ lấy bánh phải nằm trong khoảng này (đồng bộ với Pay.jsx và CreateOrderModal.jsx)
 OPEN_TIME = time(7, 30)
 CLOSE_TIME = time(21, 30)
 

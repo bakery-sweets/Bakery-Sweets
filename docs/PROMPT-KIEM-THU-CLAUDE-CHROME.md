@@ -7,7 +7,7 @@ Bản đầy đủ mọi kịch bản (gồm cả phần cần lệnh / DB): `do
 1. Bật Docker Desktop, trong thư mục dự án chạy:
    ```
    docker compose up -d --build
-   docker compose restart web_backend mobile_backend realtime
+   docker compose restart web_backend realtime
    ```
    DB cũ thì chạy thêm migration 004 → 006 trong `database/migrations/` (lệnh ở đầu mỗi file).
 2. Mở Chrome, kiểm tra http://localhost:3000 vào được.
@@ -16,12 +16,11 @@ Bản đầy đủ mọi kịch bản (gồm cả phần cần lệnh / DB): `do
 ---
 
 ```
-Bạn là tester. Hãy kiểm thử end-to-end hệ thống tiệm bánh "The Sweets" đang chạy ở máy local, CHỈ thao tác trong trình duyệt Chrome. Làm lần lượt từ Phần 0 đến Phần 8, không bỏ phần nào.
+Bạn là tester. Hãy kiểm thử end-to-end hệ thống tiệm bánh "The Sweets" đang chạy ở máy local, CHỈ thao tác trong trình duyệt Chrome. Làm lần lượt từ Phần 0 đến Phần 7, không bỏ phần nào.
 
 THÔNG TIN
 - Web khách hàng: http://localhost:3000
 - Web quản trị: http://localhost:3000/admin/login — admin: admin@thesweets.com / 123 (hoặc SĐT 0900000000)
-- Swagger API Mobile: http://localhost:8000/docs
 - Khách có sẵn (có thể chưa tồn tại): 0912345678 / 123 và 0987654321 / 123. Nếu đăng nhập báo sai / chưa có, TỰ ĐĂNG KÝ tài khoản mới ở http://localhost:3000/register (SĐT 10 số bắt đầu 09xxx chưa dùng, email bất kỳ chưa dùng, mật khẩu 123456) và dùng tài khoản đó thay thế. Gọi là KHACH_1 và KHACH_2.
 - Giờ lấy bánh hợp lệ: 07:30–21:30, không ở quá khứ, tối đa 30 ngày tới.
 - Khách vãng lai: dùng SĐT chưa có tài khoản, bắt đầu từ 0911000111; nếu hệ thống báo SĐT đã có tài khoản thì tăng số (0911000112, …).
@@ -104,19 +103,6 @@ QUY TẮC
 7.2 Khóa tài khoản: tab A "Tài Khoản & Quyền" khóa KHACH_2 lý do "Test khóa" → cửa sổ ẩn danh (KHACH_2 đang đăng nhập) tự đăng xuất, hiện "Tài khoản đã bị khóa" + lý do; đăng nhập lại → "Tài khoản của bạn đã bị khóa. Lý do: Test khóa". Mở khóa → đăng nhập được.
 7.3 Nhân viên: đăng xuất admin, đăng nhập NHAN_VIEN ở /admin/login → menu chỉ có "Quản Lý Đơn Hàng"; gõ /admin, /admin/products, /admin/vouchers, /admin/users → bị đưa về /admin/orders; vẫn đổi trạng thái đơn và tạo đơn tại quầy được. Đăng xuất, đăng nhập lại admin.
 7.4 "Tổng Quan": số liệu hiện, có đơn mới nhất. "Báo Cáo Doanh Thu": "Hôm nay" → gồm đơn Hoàn tất hôm nay (DON_1, đơn tại quầy 5.7), không gồm đơn hủy; Từ ngày > Đến ngày → báo lỗi; "Xuất Excel" tải được file.
-
-════ PHẦN 8 — API Mobile qua Swagger (http://localhost:8000/docs)
-8.1 POST /api/v1/auth/login body {"user_name":"<SĐT KHACH_1>","password":"<mật khẩu>"} → lấy access_token; bấm "Authorize", dán token. Sai mật khẩu → 401.
-8.2 GET /api/v1/products → chỉ bánh đang bán; bánh khuyến mãi có original_price, discount_percentage, promo_end_date; JSON KHÔNG có "promo_type". Thử status=All → vẫn chỉ bánh đang bán.
-8.3 POST /api/v1/cart {"product_id":..,"size_id":..,"quantity":1} (bánh còn hàng) → GET /api/v1/cart thấy món; web (tab B, KHACH_1) giỏ cũng có món đó.
-8.4 POST /api/v1/orders: items quantity 0, rồi -5 → 400 "Số lượng mỗi món phải từ 1 trở lên"; recipient_phone "12345" → 400; payment_method "Bitcoin" → 400; notes 201 ký tự → 400.
-8.5 POST /api/v1/orders hợp lệ {"recipient_name":"Nguyễn Văn An","recipient_phone":"<SĐT KHACH_1>","payment_method":"COD","items":[{"product_id":..,"size_id":..,"quantity":1}]} → 200, order_code cùng dạng đơn web: "DH" + 6 ký tự chữ/số in hoa (VD DH3EA86D); tab A hiện "Có đơn hàng mới · đặt từ App". Ghi order_id và tồn kho bánh đó (GET /api/v1/products/{id}).
-8.6 PUT /api/v1/orders/{order_id}/status bằng token khách → 403. Login admin {"user_name":"0900000000","password":"123"}, Authorize lại:
-     new_status=Completed khi đơn đang Pending → 400 "Không thể chuyển đơn hàng từ 'Pending' sang 'Completed'";
-     new_status=Cancelled không note → 400 "Vui lòng nhập lý do hủy đơn hàng";
-     Cancelled + note "Test" → 200 và tồn kho bánh tăng lại đúng 1;
-     new_status=Pending trên đơn đã hủy → 400.
-8.7 Token admin: GET /api/v1/products?status=All → có cả bánh ẩn / ngừng bán (nếu có).
 
 ════ BÁO CÁO CUỐI
 1. Bảng: mã bước | Đạt / Lỗi / Chỉ ghi nhận | mô tả (kèm screenshot hoặc mã HTTP + nội dung phản hồi khi lỗi).

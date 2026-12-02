@@ -3,7 +3,7 @@ import { WS_URL } from "../api/config";
 const RECONNECT_MS = 5000;
 const PING_MS = 25000;
 
-// Một kết nối WebSocket dùng chung tới trung tâm realtime (đặt ở Mobile Backend).
+// Một kết nối WebSocket dùng chung tới Realtime Server (realtime/, port 8001).
 // Có token => nhận thêm sự kiện riêng của tài khoản (và của nhân viên nếu là admin/staff);
 // không có token => chỉ nhận sự kiện công khai như tồn kho, sản phẩm thay đổi.
 class RealtimeClient {

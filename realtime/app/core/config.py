@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     def DATABASE_URL(self) -> str:
         return f"mysql+pymysql://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?charset=utf8mb4"
 
-    # Dùng chung SECRET_KEY với Web Backend & Mobile Backend để xác thực token của cả hai bên
+    # Dùng chung SECRET_KEY với Web Backend để xác thực token do nó cấp
     SECRET_KEY: str  # bắt buộc, đọc từ biến môi trường / .env
     ALGORITHM: str = os.getenv("ALGORITHM", "HS256")
 

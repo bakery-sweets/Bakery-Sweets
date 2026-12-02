@@ -11,7 +11,7 @@ router = APIRouter()
 @router.websocket("/ws")
 async def realtime_socket(websocket: WebSocket, token: Optional[str] = None):
     """
-    Kênh realtime dùng chung cho App & Web.
+    Kênh realtime cho Web (trang khách + trang quản trị).
     Gửi kèm ?token=<JWT> để nhận sự kiện riêng của tài khoản (và của staff nếu là admin/staff);
     không có token vẫn nhận được sự kiện công khai như tồn kho, sản phẩm thay đổi.
     """

@@ -32,33 +32,25 @@ Hệ thống theo kiến trúc **Client–Server nhiều tầng** (Chương 6 �
 │ (khách + quản trị)    │       │ /api/client, /api/admin  │   │
 └──────────┬────────────┘       └────────────┬─────────────┘   │
            │ WebSocket                       │ báo sự kiện     │  SQL   ┌──────────────┐
-           ├────────────────────▶┌───────────▼──────────────┐  ├───────▶│ MariaDB :3308│
-           │                     │ realtime         :8001   │──┤        └──────────────┘
-           │ WebSocket           │ /ws, /internal/events    │  │
-┌──────────┴────────────┐        └───────────▲──────────────┘  │
-│ App Flutter           │ HTTP  ┌────────────┴─────────────┐   │
-│ (điện thoại)          │──────▶│ mobile_backend   :8000   │───┘
-└───────────────────────┘   ▲   │ /api/v1                  │
-                            │   └──────────────────────────┘
-                   mobile_gateway :8080 (chỉ khi đi qua ngrok: /ws → realtime, còn lại → mobile_backend)
+           └────────────────────▶┌───────────▼──────────────┐  ├───────▶│ MariaDB :3308│
+                                 │ realtime         :8001   │──┘        └──────────────┘
+                                 │ /ws, /internal/events    │
+                                 └──────────────────────────┘
 ```
 
 | Thư mục | Tầng | Vai trò |
 | :--- | :--- | :--- |
 | `web/frontend/` | Trình bày | Website React: trang khách (`src/client/`) và trang quản trị (`src/admin/`) |
-| `mobile/frontend/` | Trình bày | App Flutter cho khách hàng |
 | `web/backend/` | Ứng dụng | API cho website |
-| `mobile/backend/` | Ứng dụng | API cho app |
-| `realtime/` | Ứng dụng | Giữ kết nối WebSocket, đẩy sự kiện tới web và app |
-| `gateway/` | Ứng dụng | Nginx, cổng vào duy nhất cho app khi dùng ngrok |
-| `common/thesweets_common/models/` | Dữ liệu | ORM models (ánh xạ bảng) **dùng chung** cho cả 3 server Python |
+| `realtime/` | Ứng dụng | Giữ kết nối WebSocket, đẩy sự kiện tới web |
+| `common/thesweets_common/models/` | Dữ liệu | ORM models (ánh xạ bảng) **dùng chung** cho cả 2 server Python (web_backend, realtime) |
 | `database/` | Dữ liệu | `createTable.sql`, `data.sql`, `migrations/` |
 
 **Quy tắc vàng:**
 
 - Client **không bao giờ** đụng vào CSDL, chỉ gọi API.
-- Hai backend **không gọi nhau**. Chúng chia sẻ dữ liệu qua **chung một CSDL** và chia sẻ sự kiện qua **chung một realtime server**.
-- Vì vậy khách đặt hàng trên app (mobile_backend) thì admin trên web (web_backend) vẫn thấy ngay.
+- Backend không giữ kết nối WebSocket. Muốn báo cho người khác thì gửi sự kiện sang **realtime server**, realtime server phát tới các trang web đang mở.
+- Vì vậy khách đặt hàng trên web thì admin đang mở trang quản trị vẫn thấy ngay.
 
 ---
 
@@ -69,7 +61,7 @@ Mỗi chức năng gồm 1 hoặc 2 luồng:
 | | Luồng HTTP (đồng bộ) | Luồng Realtime (bất đồng bộ) |
 | :--- | :--- | :--- |
 | Ai khởi động | Người dùng bấm nút | Server, sau khi ghi CSDL thành công |
-| Đi đâu | Client → backend → CSDL → trả kết quả cho **chính người bấm** | Backend → realtime → **những người khác** đang mở web/app |
+| Đi đâu | Client → backend → CSDL → trả kết quả cho **chính người bấm** | Backend → realtime → **những người khác** đang mở web |
 | Người dùng có chờ không | Có (đợi response) | Không (gửi ở thread nền, lỗi cũng không ảnh hưởng nghiệp vụ) |
 | Ví dụ | Khách đặt hàng → nhận "Đặt hàng thành công" | Admin đang mở trang Đơn hàng thấy đơn mới hiện lên |
 
@@ -83,7 +75,7 @@ Chức năng chỉ **đọc** dữ liệu (xem sản phẩm, xem đơn) thườn
 
 ```text
 [1] Giao diện ─▶ [2] Lớp gọi API ─▶ [3] Router ─▶ [4] Service ─▶ [5] Model/CSDL
-   (page/screen)    (api/ hoặc provider)  (api/)       (services/)    (thesweets_common.models)
+   (pages/*.jsx)    (src/api/)            (api/)       (services/)    (thesweets_common.models)
                                           │  ▲            │
                        deps.py (token,quyền)  schemas/ (kiểm tra dữ liệu)   └─▶ [6] RealtimeService (nếu cần báo)
                                           │
@@ -92,21 +84,21 @@ Chức năng chỉ **đọc** dữ liệu (xem sản phẩm, xem đơn) thườn
 
 ### 3.2. Từng bước ứng với file nào
 
-| Bước | Web (React → web_backend) | App (Flutter → mobile_backend) |
-| :--- | :--- | :--- |
-| **[1] Giao diện** | `web/frontend/src/client/pages/*.jsx`, `src/admin/pages/*.jsx` | `mobile/frontend/lib/features/<tên>/screens/*.dart` |
-| **[2] Gọi API** | `src/api/client/index.js`, `src/api/admin/index.js` (giỏ hàng gọi qua `src/store/cartStore.js`) | `lib/features/<tên>/providers/*_provider.dart` dùng `ApiClient().dio` |
-| Gắn token | `src/api/axiosClient.js`: URL `/admin/*` dùng token admin, còn lại dùng token khách | `lib/core/network/api_client.dart`: tự thêm `/api/v1` và token |
-| Địa chỉ server | `src/api/config.js` (`VITE_API_URL`) | `lib/core/config/app_config.dart` (`BASE_URL` / `SERVER_HOST`) |
-| **[3] Router** | `web/backend/app/api/admin/*.py`, `app/api/client/*.py` | `mobile/backend/app/api/v1/endpoints/*.py` |
-| Gom router & prefix | `app/api/admin/api.py`, `app/api/client/api.py`, `main.py` | `app/api/v1/api.py`, `main.py` |
-| Kiểm tra token, quyền | `app/api/deps.py` | `app/api/deps.py` |
-| Kiểm tra dữ liệu vào/ra | `app/schemas/admin/*.py`, `app/schemas/client/*.py` | `app/schemas/*.py` |
-| **[4] Nghiệp vụ** | `app/services/admin/*.py`, `app/services/client/*.py`, `app/services/auth_service.py` | `app/services/*.py` |
-| **[5] CSDL** | `common/thesweets_common/models/*.py` + `app/database/session.py` | (dùng chung) + `app/database/session.py` |
-| **[6] Báo realtime** | `app/services/realtime_service.py` | `app/services/realtime_service.py` |
-| Xuất file Excel / PDF | `app/services/export/` (`excel_service.py`, `pdf_service.py`, font + logo trong `assets/`); router trả file qua `app/api/files.py`; giao diện lưu file bằng `src/utils/download.js` | — |
-| Đổi lỗi thành HTTP | `app/core/exceptions.py` → `app/api/errors.py` | (giống web) |
+| Bước | File (React → web_backend) |
+| :--- | :--- |
+| **[1] Giao diện** | `web/frontend/src/client/pages/*.jsx`, `src/admin/pages/*.jsx` |
+| **[2] Gọi API** | `src/api/client/index.js`, `src/api/admin/index.js` (giỏ hàng gọi qua `src/store/cartStore.js`) |
+| Gắn token | `src/api/axiosClient.js`: URL `/admin/*` dùng token admin, còn lại dùng token khách |
+| Địa chỉ server | `src/api/config.js` (`VITE_API_URL`) |
+| **[3] Router** | `web/backend/app/api/admin/*.py`, `app/api/client/*.py` |
+| Gom router & prefix | `app/api/admin/api.py`, `app/api/client/api.py`, `main.py` |
+| Kiểm tra token, quyền | `app/api/deps.py` |
+| Kiểm tra dữ liệu vào/ra | `app/schemas/admin/*.py`, `app/schemas/client/*.py` |
+| **[4] Nghiệp vụ** | `app/services/admin/*.py`, `app/services/client/*.py`, `app/services/auth_service.py` |
+| **[5] CSDL** | `common/thesweets_common/models/*.py` + `app/database/session.py` |
+| **[6] Báo realtime** | `app/services/realtime_service.py` |
+| Xuất file Excel / PDF | `app/services/export/` (`excel_service.py`, `pdf_service.py`, font + logo trong `assets/`); router trả file qua `app/api/files.py`; giao diện lưu file bằng `src/utils/download.js` |
+| Đổi lỗi thành HTTP | `app/core/exceptions.py` → `app/api/errors.py` |
 
 ### 3.3. Nhìn code thật của một request
 
@@ -150,7 +142,7 @@ def toggle_status(db, admin, phone, reason=None):
 ```text
  Service (sau db.commit)
    └─ RealtimeService.to_user / to_staff / broadcast / kick_user / stock_changed
-        app/services/realtime_service.py  (web_backend hoặc mobile_backend)
+        app/services/realtime_service.py  (web_backend)
         │  POST http://realtime:8001/internal/events   header X-Internal-Key: <INTERNAL_API_KEY>
         ▼
  realtime/app/api/internal.py            ← kiểm tra khóa nội bộ (sai → 403)
@@ -158,18 +150,17 @@ def toggle_status(db, admin, phone, reason=None):
  realtime/app/services/connection_manager.py  publish()
         │  chọn kết nối theo: target="user" (theo SĐT) | "staff" (admin/staff) | "all" (mọi người)
         ▼  gửi JSON {"event": "<tên>", ...dữ liệu}
- ┌──────────────────────────────────────────┬──────────────────────────────────────────────┐
- │ WEB: src/realtime/realtimeClient.js       │ APP: lib/core/network/websocket_service.dart │
- │      src/realtime/useRealtime.js          │      lib/core/realtime/realtime_provider.dart│
- │      useRealtimeEvent("tên", handler)     │      _dispatch(): switch (data['event'])     │
- │      trong các page/layout                │      → gọi provider tương ứng                │
- └──────────────────────────────────────────┴──────────────────────────────────────────────┘
+ ┌──────────────────────────────────────────┐
+ │ WEB: src/realtime/realtimeClient.js       │
+ │      src/realtime/useRealtime.js          │
+ │      useRealtimeEvent("tên", handler)     │
+ │      trong các page/layout                │
+ └──────────────────────────────────────────┘
 ```
 
 **Kết nối được mở lúc nào?**
 
 - **Web**: `ClientLayout.jsx` và `AdminLayout.jsx` gọi `useRealtimeConnection(token)`, mở `ws://localhost:8001/ws?token=...`.
-- **App**: `realtime_provider.dart` kết nối khi mở app, rồi kết nối lại mỗi khi đăng nhập hoặc đăng xuất.
 - **Server nhận kết nối**: `realtime/app/api/websocket.py` gọi `IdentityService.resolve(token)` (trong `realtime/app/services/identity_service.py`). Hàm này giải mã JWT, đọc bảng `users` để biết **số điện thoại** và **có phải staff không**.
 - **Không có token** thì vẫn kết nối được, nhưng chỉ nhận sự kiện công khai (tồn kho, sản phẩm).
 
@@ -177,25 +168,24 @@ def toggle_status(db, admin, phone, reason=None):
 
 ## 5. Ví dụ đi từng bước
 
-### Ví dụ A — Khách đặt hàng trên APP, admin thấy ngay trên WEB
+### Ví dụ A — Khách đặt hàng trên trang khách, admin thấy ngay trên trang quản trị
 
 | # | Tầng | File | Hàm / việc làm |
 | :- | :--- | :--- | :--- |
-| 1 | App | `lib/features/cart/screens/checkout_modal.dart` | Khách bấm "Đặt hàng" → `ordersProvider.notifier.placeOrder(...)` |
-| 2 | App | `lib/features/orders/providers/orders_provider.dart` | `ApiClient().dio.post('/orders', ...)` (thành `POST /api/v1/orders` + token) |
-| 3 | Gateway | `gateway/nginx.conf` | Chỉ khi đi qua ngrok: chuyển tới `mobile_backend:8000` |
-| 4 | Router | `mobile/backend/app/api/v1/endpoints/orders.py` | `create_order` — `Depends(get_current_customer)` kiểm tra token; body kiểm tra bằng `OrderCreate` (`app/schemas/order.py`) |
-| 5 | Service | `mobile/backend/app/services/order_service.py` | `OrderService.create_order`: khóa dòng tồn kho (`ProductService.get_sellable_size(lock=True)`), kiểm tra voucher (`PromotionService`), tính tiền, trừ kho |
-| 6 | CSDL | `common/thesweets_common/models/order.py`, `promotion.py`, `notification.py` | INSERT `orders`, `order_detail`, `order_status_logs`, `order_promotions`, `notifications`; DELETE `cart`; `db.commit()` |
-| 7 | Response | router | Trả `OrderOut` → app hiện "Đặt hàng thành công" |
-| 8 | Realtime | `order_service.py` (sau commit) | `to_user(phone, "new_notification")`, `to_user(phone, "cart_updated")`, `to_staff("new_order")`, `stock_changed(...)` |
-| 9 | Nhận (web admin) | `web/frontend/src/admin/layouts/AdminLayout.jsx` | `useRealtimeEvent("new_order")` → hiện popup + âm thanh |
-| 10 | Nhận (web admin) | `src/admin/pages/OrderList.jsx`, `Dashboard.jsx` | `useRealtimeEvent(["new_order", ...])` → tải lại danh sách |
-| 11 | Nhận (mọi người) | Web `ProductDetail.jsx`, `ClientLayout.jsx`; App `realtime_provider.dart` | `stock_updated` → cập nhật tồn kho đang hiển thị |
+| 1 | Web | `web/frontend/src/client/pages/Pay.jsx` | Khách bấm "Đặt hàng" → `handlePay` → `clientOrdersApi.createOrder(orderData)` |
+| 2 | Web | `src/api/client/index.js` → `axiosClient.js` | `POST /api/client/orders` + token khách |
+| 3 | Router | `web/backend/app/api/client/orders.py` | `create_order` — `Depends(get_current_customer)` kiểm tra token; body kiểm tra bằng `CheckoutRequest` (`app/schemas/client/order.py`) |
+| 4 | Service | `web/backend/app/services/client/order_service.py` | `ClientOrderService.create_order`: khóa dòng tồn kho (`with_for_update()`, theo thứ tự sắp xếp), kiểm tra voucher (`ClientPromotionService.resolve_voucher`), tính tiền, trừ kho |
+| 5 | CSDL | `common/thesweets_common/models/order.py`, `promotion.py` | INSERT `orders`, `order_detail`, `order_status_logs`, `order_promotions`; DELETE `cart`; `db.commit()` |
+| 6 | Response | router | Trả `ClientOrderOut` → `Pay.jsx` hiện "Đặt hàng thành công" |
+| 7 | Realtime | `order_service.py` (sau commit) | `to_staff("new_order")`, `to_user(phone, "cart_updated")`, `to_user(phone, "order_updated")`, `stock_changed(...)` |
+| 8 | Nhận (web admin) | `web/frontend/src/admin/layouts/AdminLayout.jsx` | `useRealtimeEvent("new_order")` → hiện popup + âm thanh |
+| 9 | Nhận (web admin) | `src/admin/pages/OrderList.jsx`, `Dashboard.jsx` | `useRealtimeEvent(["new_order", ...])` → tải lại danh sách |
+| 10 | Nhận (mọi người) | `ProductDetail.jsx`, `ClientLayout.jsx` | `stock_updated` → cập nhật tồn kho đang hiển thị |
 
-**Nếu có lỗi:** hết hàng ở bước 5 → service `raise BadRequestError("Số lượng trong kho không đủ...")` → `app/api/errors.py` trả `400 {"detail": "..."}` → app hiện thông báo lỗi. Bước 6–11 không xảy ra.
+**Nếu có lỗi:** hết hàng ở bước 4 → service `raise OutOfStockError("Bánh ... đã hết hàng...")` → `app/api/errors.py` trả `400 {"detail": "...", "code": "OUT_OF_STOCK"}` → `Pay.jsx` hiện cảnh báo "Sản phẩm đã hết" và tải lại giỏ. Bước 5–10 không xảy ra.
 
-### Ví dụ B — Admin đổi trạng thái đơn trên WEB, khách nhận thông báo trên APP
+### Ví dụ B — Admin đổi trạng thái đơn trên trang quản trị, khách nhận thông báo trên trang khách
 
 | # | Tầng | File | Hàm / việc làm |
 | :- | :--- | :--- | :--- |
@@ -205,22 +195,20 @@ def toggle_status(db, admin, phone, reason=None):
 | 4 | Service | `web/backend/app/services/admin/order_service.py` | `AdminOrderService.update_status`: kiểm tra chuyển trạng thái hợp lệ, hủy thì hoàn kho, ghi log + thông báo |
 | 5 | CSDL | models `Order`, `OrderStatusLog`, `Notification`, `ProductSize` | UPDATE `orders`, INSERT `order_status_logs`, `notifications` |
 | 6 | Realtime | cùng service | `to_user(khách, "order_status_updated")`, `to_staff("order_updated")`, (hủy đơn) `stock_changed` |
-| 7 | Nhận (app) | `lib/core/realtime/realtime_provider.dart` | `case 'order_status_updated'` → `notificationsProvider.onRealtimeNotification` → hiện thông báo, tải lại đơn |
-| 8 | Nhận (web khách) | `src/client/layouts/ClientLayout.jsx`, `pages/Receipt.jsx` | Hiện popup, trang Hóa đơn tự tải lại |
-| 9 | Nhận (admin khác) | `OrderList.jsx`, `Dashboard.jsx` | `order_updated` → tải lại |
+| 7 | Nhận (web khách) | `src/client/layouts/ClientLayout.jsx`, `pages/Receipt.jsx` | Hiện popup, trang Hóa đơn tự tải lại |
+| 8 | Nhận (admin khác) | `OrderList.jsx`, `Dashboard.jsx` | `order_updated` → tải lại |
 
-### Ví dụ C — Thêm bánh vào giỏ trên WEB, điện thoại cùng tài khoản tự cập nhật
+### Ví dụ C — Thêm bánh vào giỏ trên WEB, tab / thiết bị khác cùng tài khoản tự cập nhật
 
 ```text
 ProductDetail.jsx  (bấm "Thêm vào giỏ")
  └▶ src/store/cartStore.js  addToCart → clientCartApi.addToCart → POST /api/client/cart/items
      └▶ web/backend/app/api/client/cart.py  add_to_cart   [Depends(get_current_customer)]
-         ├▶ app/services/client/cart_service.py  ClientCartService.add_item
-         │     kiểm tra sản phẩm còn bán, đủ tồn kho → INSERT/UPDATE bảng cart
-         └▶ RealtimeService.to_user(phone, "cart_updated")
-              └▶ realtime → các kết nối cùng SĐT
-                   ├ App: realtime_provider.dart  case 'cart_updated' → cartProvider.fetchCart()
-                   └ Tab web khác: ClientLayout.jsx  useRealtimeEvent("cart_updated") → tải lại giỏ
+         └▶ app/services/client/cart_service.py  ClientCartService.add_item
+               kiểm tra sản phẩm còn bán, đủ tồn kho → INSERT/UPDATE bảng cart
+               └▶ _notify_cart_changed → RealtimeService.to_user(phone, "cart_updated")
+                    └▶ realtime → các kết nối cùng SĐT
+                         └ Tab web khác: ClientLayout.jsx  useRealtimeEvent("cart_updated") → tải lại giỏ
 ```
 
 ### Ví dụ D — Admin khóa tài khoản, người đó bị đăng xuất ngay
@@ -231,7 +219,6 @@ UserList.jsx → adminUsersApi.toggleStatus → PATCH /api/admin/users/{phone}/s
      └▶ services/admin/user_service.py AdminUserService.toggle_status → UPDATE users (status=locked)
          └▶ RealtimeService.kick_user(phone, "account_locked", {reason})
               └▶ realtime: gửi "account_locked" rồi ĐÓNG kết nối với mã 4403
-                   ├ App: realtime_provider.dart → authProvider.forceLogout(reason)
                    └ Web: ClientLayout.jsx / AdminLayout.jsx useRealtimeEvent("account_locked") → đăng xuất
 Mọi request sau đó: deps.get_current_user thấy status=locked → 403 "Tài khoản này đã bị khóa"
 ```
@@ -241,7 +228,7 @@ Mọi request sau đó: deps.get_current_user thấy status=locked → 403 "Tài
 ## 6. Bản đồ toàn bộ chức năng
 
 Cách đọc bảng: **Giao diện** → **Hàm gọi API** → **Endpoint** → **Router (file › hàm)** → **Service › hàm** → **Bảng bị đụng** → **Sự kiện phát ra**.
-Đường dẫn router/service của web tính từ `web/backend/app/`, của app tính từ `mobile/backend/app/`.
+Đường dẫn router/service tính từ `web/backend/app/`.
 
 ### 6.1. Website — trang khách hàng (`web/frontend/src/client/`)
 
@@ -290,34 +277,21 @@ Cách đọc bảng: **Giao diện** → **Hàm gọi API** → **Endpoint** →
 | Tài khoản | `pages/UserList.jsx` | `adminUsersApi.getAll`, `create`, `update` | `GET/POST /api/admin/users`, `PATCH /{phone}` | `api/admin/users.py` | `services/admin/user_service.py` › `list_users`, `create_user`, `update_user` | users, customers | phát `account_locked` (nếu khóa) |
 | **Khóa / mở khóa** | `UserList.jsx` | `adminUsersApi.toggleStatus` | `PATCH /api/admin/users/{phone}/status` | `users.py` › `toggle_user_status` | `user_service.py` › `toggle_status` | users | phát `account_locked` |
 
-### 6.3. App Flutter (`mobile/frontend/lib/features/`)
-
-| Chức năng | Màn hình | Provider › hàm (gọi API) | Endpoint | Router › hàm | Service › hàm | Bảng | Sự kiện |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Đăng nhập / đăng ký | `auth/screens/login_modal.dart` | `auth/providers/auth_provider.dart` › `login`, `register` | `POST /api/v1/auth/login`, `/register` | `api/v1/endpoints/auth.py` › `login`, `register` | `services/auth_service.py` › `authenticate`, `register`, `issue_token` | users, customers | — |
-| Hồ sơ | `profile/screens/profile_screen.dart`, `edit_profile_modal.dart` | `auth_provider.dart` › `updateProfile` | `GET /api/v1/auth/me`, `PUT /api/v1/auth/profile` | `auth.py` › `get_profile`, `update_profile` | `auth_service.py` › `build_profile`, `update_profile` | users, customers | — |
-| Sản phẩm, danh mục | `home/screens/home_screen.dart`, `products/screens/product_detail_screen.dart` | `products/providers/product_provider.dart` | `GET /api/v1/products`, `/products/{id}`, `/categories` | `api/v1/endpoints/products.py` | `services/product_service.py` › `get_products`, `get_product_detail`, `get_categories` | product, product_sizes, category, size | nhận `stock_updated`, `products_changed` |
-| Giỏ hàng | `cart/screens/cart_screen.dart`, `product_detail_screen.dart` | `cart/providers/cart_provider.dart` › `fetchCart`, `addToCart`, `incrementQty`, `removeItem`, `clearCart` | `GET/POST/DELETE /api/v1/cart`, `PUT/DELETE /cart/{id}` | `api/v1/endpoints/cart.py` | `services/cart_service.py` › `get_cart`, `add_item`, `update_item`, `remove_item`, `clear` | cart | phát + nhận `cart_updated` |
-| Voucher | `promotions/screens/promotions_screen.dart`, `voucher_selector_modal.dart` | `promotions/providers/promotions_provider.dart` | `GET /api/v1/promotions` | `api/v1/endpoints/promotions.py` › `get_promotions` | `services/promotion_service.py` › `get_active_promotions` | promotions, invoice_promotions | — |
-| **Đặt hàng** | `cart/screens/checkout_modal.dart` | `orders/providers/orders_provider.dart` › `placeOrder` | `POST /api/v1/orders` | `api/v1/endpoints/orders.py` › `create_order` | `services/order_service.py` › `create_order` | orders, order_detail, order_promotions, order_status_logs, notifications, product_sizes, cart | phát `new_notification`, `cart_updated`, `new_order`, `stock_updated` |
-| Đơn của tôi | `orders/screens/orders_screen.dart` | `orders_provider.dart` › `fetchOrders` | `GET /api/v1/orders` | `orders.py` › `get_my_orders` | `order_service.py` › `get_orders` | orders, order_detail | nhận `order_status_updated`, `order_updated` |
-| Thông báo | `home/screens/home_screen.dart` | `notifications/providers/notifications_provider.dart` › `markAsRead`, `markAllAsRead` | `GET /api/v1/notifications`, `PUT /notifications/{id}/read`, `/read-all` | `api/v1/endpoints/notifications.py` | `services/notification_service.py` | notifications | nhận `new_notification`, `order_status_updated` |
-| Bị khóa tài khoản | `navigation/screens/main_navigation_screen.dart` | `auth_provider.dart` › `forceLogout` | (qua WebSocket) | — | — | — | nhận `account_locked` |
-
 ---
 
 ## 7. Danh sách sự kiện realtime
 
+Đường dẫn file phát sự kiện tính từ `web/backend/app/` (trừ `connected`).
+
 | Sự kiện | Gửi tới | Ai phát (file › hàm) | Ai nhận và làm gì |
 | :--- | :--- | :--- | :--- |
-| `new_order` | staff | web `services/client/order_service.py` › `create_order`; mobile `services/order_service.py` › `create_order` | Web admin: `AdminLayout.jsx` (popup), `OrderList.jsx`, `Dashboard.jsx` (tải lại) |
-| `order_updated` | staff (+ khách khi xác nhận thanh toán) | web `services/admin/order_service.py` › `update_status`, `confirm_payment`; web `client/order_service.py` › `cancel_order`; mobile `order_service.py` › `update_status` | Web admin: `OrderList.jsx`, `Dashboard.jsx`; web khách: `Receipt.jsx`; app: `ordersProvider.fetchOrders` |
-| `order_status_updated` | khách của đơn | web `admin/order_service.py` › `update_status`; mobile `order_service.py` › `update_status` | Web khách: `ClientLayout.jsx` (popup), `Receipt.jsx`; app: `notificationsProvider.onRealtimeNotification` |
-| `new_notification` | khách vừa đặt đơn | mobile `order_service.py` › `create_order` | App: `notificationsProvider.onRealtimeNotification` |
-| `cart_updated` | chính chủ giỏ hàng | web `api/client/cart.py`, `client/order_service.py`; mobile `endpoints/cart.py`, `order_service.py` | Web: `ClientLayout.jsx`; app: `cartProvider.fetchCart` |
-| `stock_updated` | tất cả | `RealtimeService.stock_changed` (đặt / hủy đơn, nhập kho) | Web: `ProductDetail.jsx`, `Products.jsx`, `Home.jsx`, `ClientLayout.jsx`, `ProductList.jsx`, `Dashboard.jsx`; app: `productsProvider`, `cartProvider.applyStock` |
-| `products_changed` | tất cả | web `api/admin/products.py` (thêm / sửa / ngừng bán) | Web: `Home.jsx`, `Products.jsx`, `ProductDetail.jsx`, `ProductList.jsx`, `Dashboard.jsx`; app: `productsProvider` |
-| `account_locked` | người bị khóa (rồi ngắt kết nối mã 4403) | web `services/admin/user_service.py` › `_kick_if_locked` | Web: `ClientLayout.jsx`, `AdminLayout.jsx`; app: `authProvider.forceLogout` |
+| `new_order` | staff | `services/client/order_service.py` › `create_order` | Web admin: `AdminLayout.jsx` (popup), `OrderList.jsx`, `Dashboard.jsx` (tải lại) |
+| `order_updated` | staff (+ khách khi xác nhận thanh toán) | `services/admin/order_service.py` › `update_status`, `confirm_payment`; `client/order_service.py` › `cancel_order` | Web admin: `OrderList.jsx`, `Dashboard.jsx`; web khách: `Receipt.jsx` |
+| `order_status_updated` | khách của đơn | `admin/order_service.py` › `update_status` | Web khách: `ClientLayout.jsx` (popup), `Receipt.jsx` |
+| `cart_updated` | chính chủ giỏ hàng | `services/client/cart_service.py` › `_notify_cart_changed`, `client/order_service.py` | Web: `ClientLayout.jsx` |
+| `stock_updated` | tất cả | `RealtimeService.stock_changed` (đặt / hủy đơn, nhập kho) | Web: `ProductDetail.jsx`, `Products.jsx`, `Home.jsx`, `ClientLayout.jsx`, `ProductList.jsx`, `Dashboard.jsx` |
+| `products_changed` | tất cả | `services/admin/product_service.py` (thêm / sửa / ngừng bán) | Web: `Home.jsx`, `Products.jsx`, `ProductDetail.jsx`, `ProductList.jsx`, `Dashboard.jsx` |
+| `account_locked` | người bị khóa (rồi ngắt kết nối mã 4403) | `services/admin/user_service.py` › `_kick_if_locked` | Web: `ClientLayout.jsx`, `AdminLayout.jsx` |
 | `connected` | người vừa kết nối | `realtime/app/api/websocket.py` | Cho client biết đã xác thực / có phải staff |
 
 ---
@@ -326,17 +300,16 @@ Cách đọc bảng: **Giao diện** → **Hàm gọi API** → **Endpoint** →
 
 ### 8.1. Ai được gọi API nào (`app/api/deps.py`)
 
-| Dependency | Ở backend | Cho phép | Dùng ở |
-| :--- | :--- | :--- | :--- |
-| *(không có)* | cả hai | Ai cũng gọi được | Đăng nhập, đăng ký, xem sản phẩm |
-| `get_optional_current_user` | cả hai | Có hoặc không token đều được | Danh sách voucher |
-| `get_current_user` | cả hai | Mọi tài khoản đã đăng nhập, không bị khóa | Hồ sơ, thông báo |
-| `get_current_customer` | cả hai | Tài khoản có hồ sơ khách hàng | Giỏ hàng, đặt đơn |
-| `get_current_staff` | web | admin **hoặc** staff | Quản lý đơn hàng |
-| `get_current_admin` | web | chỉ admin | Sản phẩm, nhập kho, voucher, tài khoản, thống kê |
-| `require_staff` | mobile | admin hoặc staff | Đổi trạng thái đơn, upload ảnh |
+| Dependency | Cho phép | Dùng ở |
+| :--- | :--- | :--- |
+| *(không có)* | Ai cũng gọi được | Đăng nhập, đăng ký, xem sản phẩm |
+| `get_optional_current_user` | Có hoặc không token đều được | Danh sách voucher |
+| `get_current_user` | Mọi tài khoản đã đăng nhập, không bị khóa | Hồ sơ, thông báo |
+| `get_current_customer` | Tài khoản có hồ sơ khách hàng | Giỏ hàng, đặt đơn |
+| `get_current_staff` | admin **hoặc** staff | Quản lý đơn hàng |
+| `get_current_admin` | chỉ admin | Sản phẩm, nhập kho, voucher, tài khoản, thống kê |
 
-Token JWT được ký bằng `SECRET_KEY` (giống nhau ở cả 3 server, đọc từ `.env`), nên token đăng nhập trên web vẫn dùng được với app và realtime.
+Token JWT được ký bằng `SECRET_KEY` (giống nhau ở web_backend và realtime, đọc từ `.env`), nên token đăng nhập trên web dùng được để mở kết nối realtime.
 
 ### 8.2. Lỗi đi như thế nào
 
@@ -348,7 +321,6 @@ app/api/errors.py:  NotFoundError → 404, BadRequestError → 400, ForbiddenErr
 Client nhận:  404  {"detail": "Không tìm thấy đơn hàng này"}
    ▼
 Web: axiosClient.js (401 → tự đăng xuất) → page hiện error.response.data.detail
-App: api_exception.dart → màn hình hiện thông báo
 ```
 
 Ngoài ra, nếu body sai kiểu dữ liệu (thiếu trường, sai định dạng), **schema Pydantic** trả `422` trước khi vào router.
@@ -361,12 +333,11 @@ Ví dụ bạn muốn hiểu chức năng **"Hủy đơn hàng"**:
 
 **Bước 1 — Từ giao diện tìm hàm gọi API**
 
-- Web: tìm tên chức năng trong `web/frontend/src/**/pages/*.jsx`, thấy nó gọi `clientOrdersApi.cancelOrder`.
-- App: tìm trong `mobile/frontend/lib/features/*/screens/`, thấy nó gọi `xxxProvider.notifier).hamNao(`.
+- Tìm tên chức năng trong `web/frontend/src/**/pages/*.jsx`, thấy nó gọi `clientOrdersApi.cancelOrder`.
 
 **Bước 2 — Từ hàm gọi API tìm endpoint**
 
-- Mở `src/api/client/index.js` (hoặc file provider), thấy `PUT /client/orders/{id}/cancel`.
+- Mở `src/api/client/index.js`, thấy `PUT /client/orders/{id}/cancel`.
 - Endpoint đầy đủ = `VITE_API_URL` (`/api`) + đường dẫn = `PUT /api/client/orders/{id}/cancel`.
 
 **Bước 3 — Từ endpoint tìm router**
@@ -375,7 +346,6 @@ Ví dụ bạn muốn hiểu chức năng **"Hủy đơn hàng"**:
 | :--- | :--- |
 | `/api/admin/<nhóm>` | `web/backend/app/api/admin/<nhóm>.py` (nhóm `import-receipts` → `import_receipts.py`) |
 | `/api/client/<nhóm>` | `web/backend/app/api/client/<nhóm>.py` |
-| `/api/v1/<nhóm>` | `mobile/backend/app/api/v1/endpoints/<nhóm>.py` |
 
 Trong file, tìm decorator khớp với phần còn lại: `@router.put("/{order_id}/cancel")` → hàm `cancel_my_order`.
 
@@ -392,14 +362,14 @@ Trong file, tìm decorator khớp với phần còn lại: `@router.put("/{order
 
 ```bash
 # Ai phát sự kiện X?
-grep -rn '"stock_updated"' web/backend/app mobile/backend/app
+grep -rn '"stock_updated"' web/backend/app
 # Ai nhận sự kiện X?
-grep -rn "stock_updated" web/frontend/src mobile/frontend/lib
+grep -rn "stock_updated" web/frontend/src
 ```
 
 **Bước 6 — Thử nhanh bằng Swagger**
 
-Mở `http://localhost:5000/docs` (web) hoặc `http://localhost:8000/docs` (app), tìm endpoint và bấm **Try it out**. Muốn gọi API cần đăng nhập thì bấm **Authorize** và dán token.
+Mở `http://localhost:5000/docs`, tìm endpoint và bấm **Try it out**. Muốn gọi API cần đăng nhập thì bấm **Authorize** và dán token.
 
 ---
 
@@ -407,7 +377,7 @@ Mở `http://localhost:5000/docs` (web) hoặc `http://localhost:8000/docs` (app
 
 Làm theo đúng thứ tự **từ dưới lên** (dữ liệu → nghiệp vụ → API → giao diện):
 
-| # | Việc | File (ví dụ cho web backend) |
+| # | Việc | File |
 | :- | :--- | :--- |
 | 1 | Thêm bảng / cột (nếu cần) | `database/createTable.sql` + file mới trong `database/migrations/` |
 | 2 | Khai báo model | `common/thesweets_common/models/<tên>.py` + export trong `models/__init__.py` |
@@ -418,12 +388,11 @@ Làm theo đúng thứ tự **từ dưới lên** (dữ liệu → nghiệp vụ
 | 7 | Đăng ký router (nếu là file mới) | `web/backend/app/api/<admin\|client>/api.py` |
 | 8 | Hàm gọi API | `web/frontend/src/api/<admin\|client>/index.js` |
 | 9 | Giao diện | `web/frontend/src/<admin\|client>/pages/<Tên>.jsx` (+ route trong `src/App.jsx`) |
-| 10 | Nhận realtime | `useRealtimeEvent("tên_sự_kiện", ...)` trong page; với app thêm `case` trong `lib/core/realtime/realtime_provider.dart` |
+| 10 | Nhận realtime | `useRealtimeEvent("tên_sự_kiện", ...)` trong page |
 
 **Những điều KHÔNG làm** (để giữ đúng kiến trúc):
 
 - Không viết `db.query(...)`, `db.add(...)`, `db.commit()` trong router. Việc này thuộc về service.
 - Không `import fastapi` / `HTTPException` trong service. Hãy dùng lỗi trong `app/core/exceptions.py`.
-- Không khai báo model riêng trong từng backend. Thêm vào `common/thesweets_common/models/` để cả hai backend dùng chung.
-- Không để backend này gọi API của backend kia. Muốn báo cho nhau thì đi qua CSDL hoặc realtime.
-- Không gọi `axios` / `dio` thẳng trong page/screen. Đi qua `src/api/` (web) hoặc provider (app).
+- Không khai báo model riêng trong `web/backend` hay `realtime`. Thêm vào `common/thesweets_common/models/` để cả 2 server Python dùng chung.
+- Không gọi `axios` thẳng trong page. Đi qua `src/api/`.

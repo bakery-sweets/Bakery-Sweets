@@ -10,7 +10,7 @@ router = APIRouter()
 
 @router.post("/internal/events", include_in_schema=False)
 async def publish_event(req: RealtimeEventIn, x_internal_key: Optional[str] = Header(None)):
-    """API nội bộ: Web Backend / Mobile Backend gửi sự kiện để phát tới App & Web"""
+    """API nội bộ: Web Backend gửi sự kiện để phát tới các trang Web đang mở"""
     if not x_internal_key or not hmac.compare_digest(x_internal_key, settings.INTERNAL_API_KEY):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sai khóa nội bộ")
 

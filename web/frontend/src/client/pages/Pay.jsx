@@ -10,7 +10,7 @@ import { voucherDescription, voucherMinOrder, calcVoucherDiscount, calcSingleUse
 import { dealLabel, hasDeal } from '../../utils/deal';
 import './Pay.css';
 
-// Giờ mở cửa của tiệm (đồng bộ với App & Backend): giờ lấy bánh phải nằm trong khoảng này
+// Giờ mở cửa của tiệm (đồng bộ với Backend): giờ lấy bánh phải nằm trong khoảng này
 const OPEN_TIME = '07:30';
 const CLOSE_TIME = '21:30';
 const OPENING_HOURS_LABEL = `${OPEN_TIME} - ${CLOSE_TIME}`;
@@ -93,7 +93,7 @@ export default function Pay() {
   const revalidateGuestCart = useCartStore(state => state.revalidateGuestCart);
   const navigate = useNavigate();
 
-  // Tính giờ mặc định sau 45 phút giống bên Mobile
+  // Giờ lấy bánh mặc định: 45 phút sau hiện tại
   // Rơi ngoài giờ mở cửa thì dời tới giờ mở cửa gần nhất
   const getDefaultPickup = () => nextValidPickup(new Date(Date.now() + 45 * 60000));
 

@@ -1,5 +1,5 @@
 """
-Giá bán & mã giảm giá dùng chung cho Web Backend và Mobile Backend.
+Giá bán & mã giảm giá dùng chung cho mọi luồng bán hàng (trang khách, giỏ hàng, đặt hàng, tạo đơn tại quầy).
 
 - Khuyến mãi theo sản phẩm (bảng product_promotions): giá bán thực tế = giá niêm yết trừ % giảm.
   Nhiều ưu đãi cùng hiệu lực cho một sản phẩm/size thì lấy mức giảm cao nhất.

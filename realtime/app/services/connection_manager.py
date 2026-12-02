@@ -15,7 +15,7 @@ class ClientInfo:
 
 class ConnectionManager:
     """
-    Quản lý kết nối WebSocket của App Flutter và Web React.
+    Quản lý kết nối WebSocket của Web React (trang khách + trang quản trị).
     Mỗi kết nối thuộc 1 trong 3 nhóm nhận tin:
       - user  : theo số điện thoại (đơn hàng, giỏ hàng, khóa tài khoản của chính người đó)
       - staff : admin / staff (đơn mới, đơn được cập nhật)

@@ -1,4 +1,4 @@
-"""Mã đơn hàng dùng chung cho Web (khách đặt, tại quầy) và App: "DH" + 6 ký tự hex in hoa, VD DH3EA86D."""
+"""Mã đơn hàng dùng chung cho đơn khách đặt trên Web và đơn tạo tại quầy: "DH" + 6 ký tự hex in hoa, VD DH3EA86D."""
 import secrets
 
 from sqlalchemy.orm import Session
