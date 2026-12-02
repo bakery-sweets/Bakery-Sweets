@@ -14,6 +14,13 @@ from app.core.guest_account import WALK_IN_PHONE, guest_email, is_guest_account
 from thesweets_common.models.user import User, Customer
 
 
+def require_customer_id(user: User) -> int:
+    """customer_id của tài khoản đang đăng nhập; tài khoản không có hồ sơ khách hàng thì không mua hàng được."""
+    if not user.customer:
+        raise BadRequestError("Tài khoản chưa có hồ sơ khách hàng")
+    return user.customer.customer_id
+
+
 def split_full_name(full_name: str) -> Tuple[str, str]:
     """Tách "Nguyễn Văn An" thành (first_name="Nguyễn", last_name="Văn An") theo quy ước của dự án."""
     parts = full_name.split()

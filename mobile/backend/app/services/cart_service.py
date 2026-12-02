@@ -4,9 +4,17 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import NotFoundError
 from thesweets_common.models.order import Cart
 from thesweets_common.models.product import ProductSize
+from thesweets_common.models.user import User
 from app.schemas.order import CartItemAdd, CartItemOut
 from app.services.product_service import ProductService
+from app.services.realtime_service import RealtimeService
 from thesweets_common.pricing import PriceBook
+
+
+def _notify_cart_changed(user: User) -> None:
+    # Báo các thiết bị khác của cùng tài khoản (Web / App khác) tải lại giỏ hàng
+    RealtimeService.to_user(user.phone, "cart_updated")
+
 
 class CartService:
     @staticmethod
@@ -50,7 +58,8 @@ class CartService:
         ]
 
     @staticmethod
-    def add_item(db: Session, customer_id: int, req: CartItemAdd) -> CartItemOut:
+    def add_item(db: Session, user: User, req: CartItemAdd) -> CartItemOut:
+        customer_id = user.customer.customer_id
         cart_item = db.query(Cart).filter(
             Cart.customer_id == customer_id,
             Cart.product_id == req.product_id,
@@ -74,16 +83,18 @@ class CartService:
 
         db.commit()
         db.refresh(cart_item)
+        _notify_cart_changed(user)
         return CartService._to_cart_item_out(cart_item, ps, PriceBook(db, [cart_item.product_id]))
 
     @staticmethod
-    def update_item(db: Session, customer_id: int, cart_id: int, quantity: int) -> Optional[CartItemOut]:
+    def update_item(db: Session, user: User, cart_id: int, quantity: int) -> Optional[CartItemOut]:
         """Cập nhật số lượng; trả về None nếu quantity <= 0 (mục đã bị xóa khỏi giỏ)"""
-        cart_item = CartService._get_owned_item(db, customer_id, cart_id)
+        cart_item = CartService._get_owned_item(db, user.customer.customer_id, cart_id)
 
         if quantity <= 0:
             db.delete(cart_item)
             db.commit()
+            _notify_cart_changed(user)
             return None
 
         ps = ProductService.get_size(db, cart_item.product_id, cart_item.size_id)
@@ -94,15 +105,18 @@ class CartService:
         cart_item.quantity = quantity
         db.commit()
         db.refresh(cart_item)
+        _notify_cart_changed(user)
         return CartService._to_cart_item_out(cart_item, ps, PriceBook(db, [cart_item.product_id]))
 
     @staticmethod
-    def remove_item(db: Session, customer_id: int, cart_id: int) -> None:
-        cart_item = CartService._get_owned_item(db, customer_id, cart_id)
+    def remove_item(db: Session, user: User, cart_id: int) -> None:
+        cart_item = CartService._get_owned_item(db, user.customer.customer_id, cart_id)
         db.delete(cart_item)
         db.commit()
+        _notify_cart_changed(user)
 
     @staticmethod
-    def clear(db: Session, customer_id: int) -> None:
-        db.query(Cart).filter(Cart.customer_id == customer_id).delete()
+    def clear(db: Session, user: User) -> None:
+        db.query(Cart).filter(Cart.customer_id == user.customer.customer_id).delete()
         db.commit()
+        _notify_cart_changed(user)

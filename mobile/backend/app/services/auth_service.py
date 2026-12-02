@@ -6,6 +6,7 @@ from app.core.exceptions import AppError, BadRequestError, ForbiddenError, Unaut
 from thesweets_common.models.user import User, Customer
 from app.schemas.auth import RegisterRequest, TokenResponse, UserProfileOut, UpdateProfileRequest
 from app.core.security import verify_password, get_password_hash, create_access_token
+from app.services.realtime_service import RealtimeService
 
 STAFF_ROLES = ("admin", "staff")
 
@@ -153,6 +154,7 @@ class AuthService:
 
     @staticmethod
     def update_profile(db: Session, user: User, req: UpdateProfileRequest) -> User:
+        old_phone = user.phone
         if req.email and req.email.strip() != user.email:
             existing_email = db.query(User).filter(
                 User.email == req.email.strip(),
@@ -180,4 +182,7 @@ class AuthService:
 
         db.commit()
         db.refresh(user)
+        # Báo các thiết bị khác của tài khoản (Web / App khác) tải lại thông tin cá nhân
+        for phone in {old_phone, user.phone}:
+            RealtimeService.to_user(phone, "profile_updated")
         return user

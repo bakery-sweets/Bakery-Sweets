@@ -1,10 +1,11 @@
 from typing import List, Optional
 from decimal import Decimal
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.api.deps import get_db, get_optional_current_user, get_current_customer
 from thesweets_common.models.user import User
 from app.services.client.promotion_service import ClientPromotionService, SavedVoucherService, to_apply_response
+from app.services.customer_account_service import require_customer_id
 from app.schemas.client.promotion import (
     PromotionOut,
     ApplyPromotionRequest,
@@ -45,17 +46,12 @@ def apply_promotion(
 
 # ===== Ví voucher: mã dùng 1 lần đã lưu vào tài khoản (chỉ khách đã đăng nhập) =====
 
-def _customer_id(user: User) -> int:
-    if not user.customer:
-        raise HTTPException(status_code=400, detail="Tài khoản chưa có hồ sơ khách hàng")
-    return user.customer.customer_id
-
 @router.get("/saved", response_model=ResponseBase[List[SavedVoucherOut]], summary="Mã giảm giá đã lưu của tôi (còn dùng được)")
 def list_saved_vouchers(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
-    saved = SavedVoucherService.get_saved(db, _customer_id(user))
+    saved = SavedVoucherService.get_saved(db, require_customer_id(user))
     return ResponseBase(data=[SavedVoucherService.to_out(s) for s in saved])
 
 @router.post("/saved", response_model=ResponseBase[SavedVoucherOut], summary="Lưu mã dùng 1 lần vào tài khoản")
@@ -64,7 +60,7 @@ def save_voucher(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
-    saved = SavedVoucherService.save(db, _customer_id(user), data.code)
+    saved = SavedVoucherService.save(db, require_customer_id(user), data.code)
     return ResponseBase(message="Đã lưu mã vào tài khoản", data=SavedVoucherService.to_out(saved))
 
 @router.delete("/saved/{voucher_id}", response_model=ResponseBase[None], summary="Xóa mã khỏi danh sách đã lưu")
@@ -73,6 +69,5 @@ def remove_saved_voucher(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
-    if not SavedVoucherService.remove(db, _customer_id(user), voucher_id):
-        raise HTTPException(status_code=404, detail="Mã này không có trong danh sách đã lưu")
+    SavedVoucherService.remove(db, require_customer_id(user), voucher_id)
     return ResponseBase(message="Đã xóa mã khỏi danh sách đã lưu")

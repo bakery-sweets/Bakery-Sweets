@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
-from app.core.exceptions import BadRequestError
+from app.core.exceptions import BadRequestError, NotFoundError
 from thesweets_common.models.promotion import Promotion, InvoicePromotion, OrderPromotion, SingleUseVoucher, CustomerSavedVoucher
 from thesweets_common.models.order import Order
 from thesweets_common.models.user import User
@@ -387,13 +387,14 @@ class SavedVoucherService:
         return saved
 
     @staticmethod
-    def remove(db: Session, customer_id: int, voucher_id: int) -> bool:
+    def remove(db: Session, customer_id: int, voucher_id: int) -> None:
         deleted = db.query(CustomerSavedVoucher).filter(
             CustomerSavedVoucher.customer_id == customer_id,
             CustomerSavedVoucher.voucher_id == voucher_id,
         ).delete()
+        if not deleted:
+            raise NotFoundError("Mã này không có trong danh sách đã lưu")
         db.commit()
-        return deleted > 0
 
 
 def to_apply_response(applied: AppliedVoucher, order_amount: Decimal) -> ApplyPromotionResponse:

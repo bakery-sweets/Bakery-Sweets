@@ -9,6 +9,7 @@ from app.schemas.admin.import_receipt import ImportReceiptCreate, ImportExcelLin
 from app.schemas.common import ExcelRowError
 from app.services.excel_import import IMPORT_RECEIPT_TEMPLATE, finalize_errors, read_template
 from app.services.admin.product_service import AdminProductService
+from app.services.realtime_service import RealtimeService
 
 class AdminImportReceiptService:
     @staticmethod
@@ -23,8 +24,16 @@ class AdminImportReceiptService:
         return query.order_by(ImportReceipt.import_id.desc()).all()
 
     @staticmethod
-    def get_by_id(db: Session, import_id: int) -> Optional[ImportReceipt]:
-        return db.query(ImportReceipt).filter(ImportReceipt.import_id == import_id).first()
+    def get_by_id(db: Session, import_id: int) -> ImportReceipt:
+        receipt = db.query(ImportReceipt).filter(ImportReceipt.import_id == import_id).first()
+        if not receipt:
+            raise NotFoundError("Không tìm thấy phiếu nhập")
+        return receipt
+
+    @staticmethod
+    def _notify_stock(db: Session, receipt: ImportReceipt) -> None:
+        # Tồn kho vừa được cộng: báo các màn hình đang mở cập nhật số lượng còn lại
+        RealtimeService.stock_changed(db, [(d.product_id, d.size_id) for d in receipt.details])
 
     @staticmethod
     def _next_code(db: Session) -> str:
@@ -96,13 +105,15 @@ class AdminImportReceiptService:
 
         db.commit()
         db.refresh(receipt)
+        if receipt.status == "Completed":
+            AdminImportReceiptService._notify_stock(db, receipt)
         return receipt
 
     @staticmethod
-    def update_status(db: Session, import_id: int, new_status: str) -> Optional[ImportReceipt]:
+    def update_status(db: Session, import_id: int, new_status: str) -> ImportReceipt:
         receipt = db.query(ImportReceipt).filter(ImportReceipt.import_id == import_id).with_for_update().first()
         if not receipt:
-            return None
+            raise NotFoundError("Không tìm thấy phiếu nhập")
 
         # Chỉ phiếu tạm mới đổi được trạng thái; phiếu đã nhập kho hoặc đã hủy là trạng thái cuối
         if receipt.status != "Pending":
@@ -114,6 +125,8 @@ class AdminImportReceiptService:
         receipt.status = new_status
         db.commit()
         db.refresh(receipt)
+        if new_status == "Completed":
+            AdminImportReceiptService._notify_stock(db, receipt)
         return receipt
 
     # ===================== Nhập phiếu từ file Excel theo mẫu =====================

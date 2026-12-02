@@ -5,11 +5,21 @@ from app.core.exceptions import BadRequestError, NotFoundError, OutOfStockError
 from thesweets_common.models.order import Cart
 from thesweets_common.models.product import ProductSize, Product, Size
 from thesweets_common.pricing import PriceBook
+from thesweets_common.models.user import User
 from app.schemas.client.cart import CartItemAdd, CartItemOut, CartSummaryOut
+from app.services.customer_account_service import require_customer_id
+from app.services.realtime_service import RealtimeService
+
+
+def _notify_cart_changed(user: User) -> None:
+    # Báo các thiết bị khác của cùng tài khoản (App / tab Web khác) tải lại giỏ hàng
+    RealtimeService.to_user(user.phone, "cart_updated")
+
 
 class ClientCartService:
     @staticmethod
-    def get_cart_summary(db: Session, customer_id: int) -> CartSummaryOut:
+    def get_cart_summary(db: Session, user: User) -> CartSummaryOut:
+        customer_id = require_customer_id(user)
         cart_items = db.query(Cart).filter(Cart.customer_id == customer_id).all()
         items_out: List[CartItemOut] = []
         total_amount = Decimal("0.00")
@@ -51,7 +61,8 @@ class ClientCartService:
         )
 
     @staticmethod
-    def add_item(db: Session, customer_id: int, data: CartItemAdd) -> Cart:
+    def add_item(db: Session, user: User, data: CartItemAdd) -> Cart:
+        customer_id = require_customer_id(user)
         # Kiểm tra sản phẩm và biến thể kích cỡ
         ps = db.query(ProductSize).filter(
             ProductSize.product_id == data.product_id,
@@ -78,23 +89,23 @@ class ClientCartService:
 
         if existing:
             existing.quantity = new_total_qty
-            db.commit()
-            db.refresh(existing)
-            return existing
+            item = existing
         else:
-            new_item = Cart(
+            item = Cart(
                 customer_id=customer_id,
                 product_id=data.product_id,
                 size_id=data.size_id,
                 quantity=data.quantity,
             )
-            db.add(new_item)
-            db.commit()
-            db.refresh(new_item)
-            return new_item
+            db.add(item)
+        db.commit()
+        db.refresh(item)
+        _notify_cart_changed(user)
+        return item
 
     @staticmethod
-    def update_quantity(db: Session, customer_id: int, cart_id: int, quantity: int) -> Optional[Cart]:
+    def update_quantity(db: Session, user: User, cart_id: int, quantity: int) -> Optional[Cart]:
+        customer_id = require_customer_id(user)
         item = db.query(Cart).filter(Cart.cart_id == cart_id, Cart.customer_id == customer_id).first()
         if not item:
             raise NotFoundError("Món hàng không tồn tại trong giỏ")
@@ -102,6 +113,7 @@ class ClientCartService:
         if quantity <= 0:
             db.delete(item)
             db.commit()
+            _notify_cart_changed(user)
             return None
 
         ps = db.query(ProductSize).filter(
@@ -116,18 +128,21 @@ class ClientCartService:
         item.quantity = quantity
         db.commit()
         db.refresh(item)
+        _notify_cart_changed(user)
         return item
 
     @staticmethod
-    def remove_item(db: Session, customer_id: int, cart_id: int) -> bool:
+    def remove_item(db: Session, user: User, cart_id: int) -> None:
+        customer_id = require_customer_id(user)
         item = db.query(Cart).filter(Cart.cart_id == cart_id, Cart.customer_id == customer_id).first()
         if not item:
-            return False
+            raise NotFoundError("Món hàng không tồn tại trong giỏ")
         db.delete(item)
         db.commit()
-        return True
+        _notify_cart_changed(user)
 
     @staticmethod
-    def clear_cart(db: Session, customer_id: int):
-        db.query(Cart).filter(Cart.customer_id == customer_id).delete()
+    def clear_cart(db: Session, user: User) -> None:
+        db.query(Cart).filter(Cart.customer_id == require_customer_id(user)).delete()
         db.commit()
+        _notify_cart_changed(user)

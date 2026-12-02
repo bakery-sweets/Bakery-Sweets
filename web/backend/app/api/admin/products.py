@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File
+from fastapi import APIRouter, Depends, status, Query, UploadFile, File
 from sqlalchemy.orm import Session
 from app.api.deps import get_db, get_current_admin
 from app.api.files import file_response, read_upload, XLSX
@@ -17,7 +17,6 @@ from app.schemas.admin.product import (
     PriceBulkUpdate,
 )
 from app.schemas.common import ResponseBase
-from app.services.realtime_service import RealtimeService
 
 router = APIRouter()
 
@@ -93,8 +92,6 @@ def bulk_update_prices(
     admin: User = Depends(get_current_admin),
 ):
     changed = AdminProductService.apply_prices(db, data.items)
-    for product_id in changed:
-        RealtimeService.products_changed(product_id, "updated")
     return ResponseBase(
         message=f"Đã cập nhật giá cho {len(data.items)} kích cỡ của {len(changed)} bánh",
         data={"updated_products": len(changed), "updated_items": len(data.items)},
@@ -107,8 +104,6 @@ def get_product(
     admin: User = Depends(get_current_admin),
 ):
     product = AdminProductService.get_by_id(db, product_id)
-    if not product:
-        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm")
     return ResponseBase(data=_to_product_out(product))
 
 @router.post("", response_model=ResponseBase[AdminProductOut], status_code=status.HTTP_201_CREATED, summary="Thêm sản phẩm mới")
@@ -118,7 +113,6 @@ def create_product(
     admin: User = Depends(get_current_admin),
 ):
     product = AdminProductService.create(db, data)
-    RealtimeService.products_changed(product.product_id, "created")
     return ResponseBase(message="Thêm sản phẩm thành công", data=_to_product_out(product))
 
 @router.put("/{product_id}", response_model=ResponseBase[AdminProductOut], summary="Cập nhật sản phẩm")
@@ -129,9 +123,6 @@ def update_product(
     admin: User = Depends(get_current_admin),
 ):
     product = AdminProductService.update(db, product_id, data)
-    if not product:
-        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm để cập nhật")
-    RealtimeService.products_changed(product.product_id, "updated")
     return ResponseBase(message="Cập nhật sản phẩm thành công", data=_to_product_out(product))
 
 @router.delete("/{product_id}", response_model=ResponseBase, summary="Ngừng kinh doanh sản phẩm (xóa mềm)")
@@ -140,8 +131,5 @@ def delete_product(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
-    success = AdminProductService.delete(db, product_id)
-    if not success:
-        raise HTTPException(status_code=404, detail="Không tìm thấy sản phẩm để xóa")
-    RealtimeService.products_changed(product_id, "discontinued")
+    AdminProductService.delete(db, product_id)
     return ResponseBase(message="Đã chuyển sản phẩm sang ngừng kinh doanh")

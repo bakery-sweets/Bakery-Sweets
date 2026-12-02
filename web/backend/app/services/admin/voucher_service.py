@@ -21,6 +21,12 @@ def _random_code() -> str:
 
 class AdminSingleUseVoucherService:
     @staticmethod
+    def is_expired(v: SingleUseVoucher, now: Optional[datetime] = None) -> bool:
+        """Mã chưa dùng nhưng đã quá hạn (trạng thái trong CSDL vẫn là Unused)"""
+        now = now or datetime.now()
+        return v.status == "Unused" and v.expires_at is not None and v.expires_at < now
+
+    @staticmethod
     def get_all(db: Session, status: Optional[str] = None, search: Optional[str] = None) -> List[SingleUseVoucher]:
         q = db.query(SingleUseVoucher).options(
             joinedload(SingleUseVoucher.used_order),

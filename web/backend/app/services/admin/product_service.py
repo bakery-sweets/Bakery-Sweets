@@ -1,7 +1,7 @@
 from typing import List, Optional, Set
 from sqlalchemy import tuple_
 from sqlalchemy.orm import Session, joinedload
-from app.core.exceptions import BadRequestError
+from app.core.exceptions import BadRequestError, NotFoundError
 from thesweets_common.models.product import Product, ProductSize, Category
 from thesweets_common.models.order import Cart
 from app.schemas.admin.product import (
@@ -13,6 +13,7 @@ from app.schemas.admin.product import (
 )
 from app.schemas.common import ExcelRowError
 from app.services.excel_import import PRICE_TEMPLATE, finalize_errors, read_template
+from app.services.realtime_service import RealtimeService
 
 class AdminProductService:
     @staticmethod
@@ -25,8 +26,11 @@ class AdminProductService:
         return query.order_by(Product.product_id.desc()).all()
 
     @staticmethod
-    def get_by_id(db: Session, product_id: int) -> Optional[Product]:
-        return db.query(Product).filter(Product.product_id == product_id).first()
+    def get_by_id(db: Session, product_id: int) -> Product:
+        product = db.query(Product).filter(Product.product_id == product_id).first()
+        if not product:
+            raise NotFoundError("Không tìm thấy sản phẩm")
+        return product
 
     @staticmethod
     def create(db: Session, data: ProductCreate) -> Product:
@@ -53,13 +57,14 @@ class AdminProductService:
 
         db.commit()
         db.refresh(product)
+        RealtimeService.products_changed(product.product_id, "created")
         return product
 
     @staticmethod
-    def update(db: Session, product_id: int, data: ProductUpdate) -> Optional[Product]:
+    def update(db: Session, product_id: int, data: ProductUpdate) -> Product:
         product = db.query(Product).filter(Product.product_id == product_id).first()
         if not product:
-            return None
+            raise NotFoundError("Không tìm thấy sản phẩm để cập nhật")
 
         update_dict = data.model_dump(exclude_unset=True, exclude={"sizes"})
         for key, value in update_dict.items():
@@ -78,18 +83,19 @@ class AdminProductService:
 
         db.commit()
         db.refresh(product)
+        RealtimeService.products_changed(product.product_id, "updated")
         return product
 
     @staticmethod
-    def delete(db: Session, product_id: int) -> bool:
+    def delete(db: Session, product_id: int) -> None:
         # Xóa mềm: chuyển sang ngừng kinh doanh để giữ nguyên lịch sử đơn hàng (order_detail)
         product = db.query(Product).filter(Product.product_id == product_id).first()
         if not product:
-            return False
+            raise NotFoundError("Không tìm thấy sản phẩm để xóa")
         product.status = "Discontinued"
         db.query(Cart).filter(Cart.product_id == product_id).delete()
         db.commit()
-        return True
+        RealtimeService.products_changed(product_id, "discontinued")
 
     # ===================== Biến thể bánh & cập nhật giá hàng loạt từ Excel =====================
 
@@ -222,4 +228,6 @@ class AdminProductService:
                 ps.price = item.price
                 changed.add(ps.product_id)
         db.commit()
+        for product_id in changed:
+            RealtimeService.products_changed(product_id, "updated")
         return changed

@@ -1,7 +1,7 @@
 from typing import Dict, List, Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
-from app.core.exceptions import BadRequestError
+from app.core.exceptions import BadRequestError, NotFoundError
 from thesweets_common.models.order import Order
 from thesweets_common.models.promotion import Promotion, InvoicePromotion, SingleUseVoucher
 from app.schemas.admin.promotion import PromotionInput
@@ -14,8 +14,11 @@ class AdminPromotionService:
         return db.query(Promotion).order_by(Promotion.promotion_id.desc()).all()
 
     @staticmethod
-    def get_by_id(db: Session, promotion_id: int) -> Optional[Promotion]:
-        return db.query(Promotion).filter(Promotion.promotion_id == promotion_id).first()
+    def get_by_id(db: Session, promotion_id: int) -> Promotion:
+        promo = db.query(Promotion).filter(Promotion.promotion_id == promotion_id).first()
+        if not promo:
+            raise NotFoundError("Không tìm thấy voucher")
+        return promo
 
     @staticmethod
     def used_counts(db: Session) -> Dict[int, int]:
@@ -78,10 +81,8 @@ class AdminPromotionService:
         return promo
 
     @staticmethod
-    def update(db: Session, promotion_id: int, data: PromotionInput) -> Optional[Promotion]:
+    def update(db: Session, promotion_id: int, data: PromotionInput) -> Promotion:
         promo = AdminPromotionService.get_by_id(db, promotion_id)
-        if not promo:
-            return None
         code = AdminPromotionService._validate(db, data, promotion_id)
         # Xóa hẳn các bậc cũ trước khi thêm lại (khóa chính gồm promotion_id + min_order_value)
         promo.invoice_promotions = []
@@ -92,10 +93,8 @@ class AdminPromotionService:
         return promo
 
     @staticmethod
-    def update_status(db: Session, promotion_id: int, status: str) -> Optional[Promotion]:
+    def update_status(db: Session, promotion_id: int, status: str) -> Promotion:
         promo = AdminPromotionService.get_by_id(db, promotion_id)
-        if not promo:
-            return None
         promo.status = status
         db.commit()
         db.refresh(promo)

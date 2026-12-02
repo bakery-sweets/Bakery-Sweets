@@ -1,4 +1,3 @@
-from datetime import datetime
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status as http_status
 from sqlalchemy.orm import Session
@@ -27,7 +26,7 @@ from app.schemas.common import ResponseBase
 single_use_router = APIRouter()
 
 
-def _voucher_out(v: SingleUseVoucher, now: datetime) -> SingleUseVoucherOut:
+def _voucher_out(v: SingleUseVoucher) -> SingleUseVoucherOut:
     customer = v.used_by_customer
     return SingleUseVoucherOut(
         voucher_id=v.voucher_id,
@@ -38,7 +37,7 @@ def _voucher_out(v: SingleUseVoucher, now: datetime) -> SingleUseVoucherOut:
         min_order_value=v.min_order_value,
         expires_at=v.expires_at,
         status=v.status,
-        is_expired=v.status == "Unused" and v.expires_at is not None and v.expires_at < now,
+        is_expired=AdminSingleUseVoucherService.is_expired(v),
         batch_name=v.batch_name,
         description=single_use_description(v),
         used_at=v.used_at,
@@ -58,9 +57,8 @@ def list_single_use_vouchers(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
-    now = datetime.now()
     vouchers = AdminSingleUseVoucherService.get_all(db, status=status, search=search)
-    return ResponseBase(data=[_voucher_out(v, now) for v in vouchers])
+    return ResponseBase(data=[_voucher_out(v) for v in vouchers])
 
 
 @single_use_router.post(
@@ -74,11 +72,10 @@ def generate_single_use_vouchers(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
-    now = datetime.now()
     vouchers = AdminSingleUseVoucherService.generate(db, data, created_by=admin.phone)
     return ResponseBase(
         message=f"Đã tạo {len(vouchers)} mã giảm giá",
-        data=SingleUseVoucherGenerateOut(vouchers=[_voucher_out(v, now) for v in vouchers]),
+        data=SingleUseVoucherGenerateOut(vouchers=[_voucher_out(v) for v in vouchers]),
     )
 
 
@@ -95,7 +92,7 @@ def update_single_use_status(
 ):
     v = AdminSingleUseVoucherService.update_status(db, voucher_id, data.status)
     message = "Đã vô hiệu hóa mã" if data.status == "Disabled" else "Đã kích hoạt lại mã"
-    return ResponseBase(message=message, data=_voucher_out(v, datetime.now()))
+    return ResponseBase(message=message, data=_voucher_out(v))
 
 
 # ===== Ưu đãi theo sản phẩm =====
@@ -103,7 +100,7 @@ def update_single_use_status(
 product_promo_router = APIRouter()
 
 
-def _product_promo_out(p: ProductPromotion, now: datetime) -> ProductPromotionOut:
+def _product_promo_out(p: ProductPromotion) -> ProductPromotionOut:
     return ProductPromotionOut(
         id=p.id,
         product_id=p.product_id,
@@ -115,7 +112,7 @@ def _product_promo_out(p: ProductPromotion, now: datetime) -> ProductPromotionOu
         start_date=p.start_date,
         end_date=p.end_date,
         status=p.status,
-        state=promo_state(p, now),
+        state=promo_state(p),
         note=p.note,
         prices=AdminProductPromotionService.prices(p),
         created_at=p.created_at,
@@ -127,8 +124,7 @@ def list_product_promotions(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
-    now = datetime.now()
-    return ResponseBase(data=[_product_promo_out(p, now) for p in AdminProductPromotionService.get_all(db)])
+    return ResponseBase(data=[_product_promo_out(p) for p in AdminProductPromotionService.get_all(db)])
 
 
 @product_promo_router.post(
@@ -143,7 +139,7 @@ def create_product_promotion(
     admin: User = Depends(get_current_admin),
 ):
     p = AdminProductPromotionService.create(db, data)
-    return ResponseBase(message="Tạo ưu đãi sản phẩm thành công", data=_product_promo_out(p, datetime.now()))
+    return ResponseBase(message="Tạo ưu đãi sản phẩm thành công", data=_product_promo_out(p))
 
 
 @product_promo_router.put("/{promo_id}", response_model=ResponseBase[ProductPromotionOut], summary="Cập nhật ưu đãi sản phẩm")
@@ -154,7 +150,7 @@ def update_product_promotion(
     admin: User = Depends(get_current_admin),
 ):
     p = AdminProductPromotionService.update(db, promo_id, data)
-    return ResponseBase(message="Cập nhật ưu đãi sản phẩm thành công", data=_product_promo_out(p, datetime.now()))
+    return ResponseBase(message="Cập nhật ưu đãi sản phẩm thành công", data=_product_promo_out(p))
 
 
 @product_promo_router.patch(
@@ -169,7 +165,7 @@ def update_product_promotion_status(
     admin: User = Depends(get_current_admin),
 ):
     p = AdminProductPromotionService.update_status(db, promo_id, data.status)
-    return ResponseBase(message="Cập nhật trạng thái ưu đãi thành công", data=_product_promo_out(p, datetime.now()))
+    return ResponseBase(message="Cập nhật trạng thái ưu đãi thành công", data=_product_promo_out(p))
 
 
 @product_promo_router.delete("/{promo_id}", response_model=ResponseBase[None], summary="Xóa ưu đãi sản phẩm")

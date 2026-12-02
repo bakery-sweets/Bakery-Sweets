@@ -1,11 +1,12 @@
 from decimal import Decimal
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 from app.api.deps import get_db, get_current_customer, get_optional_current_user
 from app.api.files import file_response, PDF
 from thesweets_common.models.user import User
 from app.services.client.order_service import ClientOrderService
+from app.services.customer_account_service import require_customer_id
 from app.services.export.pdf_service import PdfExportService
 from app.schemas.client.order import (
     CheckoutRequest,
@@ -15,8 +16,7 @@ from app.schemas.client.order import (
     CancelOrderRequest,
 )
 from app.schemas.common import ResponseBase
-from app.core.security import create_guest_invoice_token, verify_guest_invoice_token
-from thesweets_common.models.order import Order
+from app.core.security import create_guest_invoice_token
 
 router = APIRouter()
 
@@ -65,9 +65,7 @@ def create_order(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
-    if not user.customer:
-        raise HTTPException(status_code=400, detail="Tài khoản chưa có hồ sơ khách hàng")
-    order = ClientOrderService.create_order(db, user.customer.customer_id, data)
+    order = ClientOrderService.create_order(db, require_customer_id(user), data)
     return ResponseBase(message="Đặt hàng thành công", data=_to_client_order_out(order))
 
 @router.post("/guest", response_model=ResponseBase[ClientOrderOut], status_code=status.HTTP_201_CREATED, summary="Đặt hàng không cần đăng nhập")
@@ -76,10 +74,7 @@ def create_guest_order(
     db: Session = Depends(get_db),
     user: Optional[User] = Depends(get_optional_current_user),
 ):
-    if user:
-        # Đã đăng nhập thì đặt bằng tài khoản (dùng POST /client/orders)
-        raise HTTPException(status_code=400, detail="Bạn đã đăng nhập, vui lòng tải lại trang để đặt hàng bằng tài khoản")
-    order = ClientOrderService.create_guest_order(db, data)
+    order = ClientOrderService.create_guest_order(db, data, current_user=user)
     out = _to_client_order_out(order)
     # Khách không có token đăng nhập: cấp token chỉ dùng để tải hóa đơn của đúng đơn này
     out.invoice_token = create_guest_invoice_token(order.order_id)
@@ -91,9 +86,7 @@ def download_guest_invoice(
     token: str = Query(..., description="invoice_token trả về lúc đặt hàng"),
     db: Session = Depends(get_db),
 ):
-    order = db.query(Order).filter(Order.order_id == order_id).first() if verify_guest_invoice_token(token, order_id) else None
-    if not order:
-        raise HTTPException(status_code=404, detail="Liên kết tải hóa đơn không hợp lệ hoặc đã hết hạn")
+    order = ClientOrderService.get_guest_invoice_order(db, order_id, token)
     return file_response(PdfExportService.order_invoice(order), f"hoa-don-{order.order_code}.pdf", PDF)
 
 @router.get("", response_model=ResponseBase[List[ClientOrderOut]], summary="Lịch sử đơn hàng của tôi")
@@ -101,9 +94,7 @@ def get_my_orders(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
-    if not user.customer:
-        raise HTTPException(status_code=400, detail="Tài khoản chưa có hồ sơ khách hàng")
-    orders = ClientOrderService.get_my_orders(db, user.customer.customer_id)
+    orders = ClientOrderService.get_my_orders(db, require_customer_id(user))
     return ResponseBase(data=[_to_client_order_out(o) for o in orders])
 
 @router.get("/{order_id}", response_model=ResponseBase[ClientOrderOut], summary="Chi tiết đơn hàng")
@@ -112,11 +103,7 @@ def get_order_by_id(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
-    if not user.customer:
-        raise HTTPException(status_code=400, detail="Tài khoản chưa có hồ sơ khách hàng")
-    order = ClientOrderService.get_order_by_id(db, user.customer.customer_id, order_id)
-    if not order:
-        raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng này")
+    order = ClientOrderService.get_order_by_id(db, require_customer_id(user), order_id)
     return ResponseBase(data=_to_client_order_out(order))
 
 @router.get("/{order_id}/invoice", summary="Tải hóa đơn PDF của đơn hàng")
@@ -125,11 +112,7 @@ def download_my_invoice(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
-    if not user.customer:
-        raise HTTPException(status_code=400, detail="Tài khoản chưa có hồ sơ khách hàng")
-    order = ClientOrderService.get_order_by_id(db, user.customer.customer_id, order_id)
-    if not order:
-        raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng này")
+    order = ClientOrderService.get_order_by_id(db, require_customer_id(user), order_id)
     return file_response(PdfExportService.order_invoice(order), f"hoa-don-{order.order_code}.pdf", PDF)
 
 @router.put("/{order_id}/cancel", response_model=ResponseBase[ClientOrderOut], summary="Hủy đơn hàng đang chờ xử lý")
@@ -139,8 +122,6 @@ def cancel_my_order(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
-    if not user.customer:
-        raise HTTPException(status_code=400, detail="Tài khoản chưa có hồ sơ khách hàng")
     note = data.note if data else None
-    order = ClientOrderService.cancel_order(db, user.customer.customer_id, order_id, note)
+    order = ClientOrderService.cancel_order(db, require_customer_id(user), order_id, note)
     return ResponseBase(message="Hủy đơn hàng thành công", data=_to_client_order_out(order))

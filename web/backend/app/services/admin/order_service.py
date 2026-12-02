@@ -1,9 +1,10 @@
+import re
 from datetime import datetime
 from decimal import Decimal
 from typing import List, Optional, Tuple
 from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
-from app.core.exceptions import BadRequestError
+from app.core.exceptions import BadRequestError, NotFoundError
 # Khách chưa có tài khoản: tạo tài khoản ẩn theo SĐT, khách tự đăng ký sau sẽ nhận lại (xem app/core/guest_account.py)
 from app.core.guest_account import WALK_IN_PHONE, is_guest_account
 from thesweets_common.models.order import Order, OrderDetail, OrderStatusLog
@@ -12,9 +13,11 @@ from thesweets_common.pricing import PriceBook, release_single_use_voucher
 from thesweets_common.order_code import generate_order_code
 from thesweets_common.models.notification import Notification
 from thesweets_common.models.user import User, Customer
-from app.schemas.admin.order import AdminOrderCreate
+from app.schemas.admin.order import AdminOrderCreate, PHONE_PATTERN
+from app.schemas.admin.product import AdminProductOut, ProductSizeOut
+from app.services.client.product_service import ClientProductService
 from app.services.client.order_service import VN_TZ, _validate_pickup_time
-from app.services.client.promotion_service import ClientPromotionService, AppliedVoucher
+from app.services.client.promotion_service import ClientPromotionService, AppliedVoucher, SINGLE_USE_DEFAULT_NAME
 from app.services.realtime_service import RealtimeService
 from app.services.customer_account_service import get_or_create_customer
 
@@ -23,6 +26,10 @@ from app.services.customer_account_service import get_or_create_customer
 def _full_name(c: Customer) -> str:
     # Quy ước của dự án: first_name lưu Họ, last_name lưu Tên đệm + Tên (VD: "Nguyễn" + "Văn An")
     return f"{c.first_name} {c.last_name}".strip()
+
+
+def _normalize_phone(phone: Optional[str]) -> str:
+    return re.sub(r"\s+", "", phone or "")
 
 
 # Các bước chuyển trạng thái hợp lệ; Completed và Cancelled là trạng thái cuối
@@ -64,14 +71,35 @@ class AdminOrderService:
         return query.order_by(Order.order_id.desc()).all()
 
     @staticmethod
-    def get_by_id(db: Session, order_id: int) -> Optional[Order]:
-        return db.query(Order).filter(Order.order_id == order_id).first()
+    def get_by_id(db: Session, order_id: int) -> Order:
+        order = db.query(Order).filter(Order.order_id == order_id).first()
+        if not order:
+            raise NotFoundError("Không tìm thấy đơn hàng")
+        return order
 
     @staticmethod
-    def update_status(db: Session, order_id: int, new_status: str, changed_by: str, note: Optional[str] = None) -> Optional[Order]:
+    def next_statuses(order: Order) -> List[str]:
+        """Các trạng thái nhân viên được chuyển tới từ trạng thái hiện tại của đơn"""
+        return list(ALLOWED_TRANSITIONS.get(order.status, ()))
+
+    @staticmethod
+    def promotion_display(order: Order) -> Tuple[Optional[str], Optional[str]]:
+        """(mã, tên) khuyến mãi hiển thị trên đơn: ưu tiên chương trình khuyến mãi, không có thì lấy mã dùng 1 lần"""
+        promo = order.promotion
+        if not promo and order.applied_promotions:
+            promo = order.applied_promotions[0].promotion if order.applied_promotions[0] else None
+        if promo:
+            return promo.promotion_code, promo.promotion_name
+        voucher = order.single_use_voucher
+        if voucher:
+            return voucher.code, voucher.batch_name or SINGLE_USE_DEFAULT_NAME
+        return None, None
+
+    @staticmethod
+    def update_status(db: Session, order_id: int, new_status: str, changed_by: str, note: Optional[str] = None) -> Order:
         order = db.query(Order).filter(Order.order_id == order_id).with_for_update().first()
         if not order:
-            return None
+            raise NotFoundError("Không tìm thấy đơn hàng")
 
         old_status = order.status
         if new_status not in ALLOWED_TRANSITIONS.get(old_status, ()):
@@ -148,10 +176,10 @@ class AdminOrderService:
         return order
 
     @staticmethod
-    def confirm_payment(db: Session, order_id: int, changed_by: str, note: Optional[str] = None) -> Optional[Order]:
+    def confirm_payment(db: Session, order_id: int, changed_by: str, note: Optional[str] = None) -> Order:
         order = db.query(Order).filter(Order.order_id == order_id).with_for_update().first()
         if not order:
-            return None
+            raise NotFoundError("Không tìm thấy đơn hàng")
 
         if order.status == "Cancelled":
             raise BadRequestError("Không thể xác nhận thanh toán cho đơn hàng đã hủy")
@@ -179,7 +207,45 @@ class AdminOrderService:
     # ===== Tạo đơn tại quầy (POS) =====
 
     @staticmethod
+    def pos_catalog(db: Session, search: Optional[str] = None) -> List[AdminProductOut]:
+        """
+        Danh sách bánh đang bán cho màn hình tạo đơn tại quầy, kèm tồn kho thật.
+        Nhân viên không có quyền vào /admin/products nên dùng danh mục riêng này.
+        """
+        products = ClientProductService.get_products(db, search=search)
+        # Giá trên màn hình bán hàng là giá bán thực tế (đã trừ ưu đãi sản phẩm), khớp với lúc tạo đơn
+        book = PriceBook(db, [p.product_id for p in products])
+
+        def size_out(s: ProductSize) -> ProductSizeOut:
+            q = book.quote_size(s)
+            return ProductSizeOut(
+                id=s.id,
+                size_id=s.size_id,
+                size_name=s.size.size_name if s.size else None,
+                price=q.price,
+                original_price=q.original_price,
+                discount_percentage=q.discount_percentage,
+                stock_quantity=s.stock_quantity,
+            )
+
+        return [
+            AdminProductOut(
+                product_id=p.product_id,
+                product_name=p.product_name,
+                category_id=p.category_id,
+                category_name=p.category.category_name if p.category else None,
+                status=p.status,
+                image=p.image,
+                sizes=[size_out(s) for s in sorted(p.sizes, key=lambda s: s.price)],
+            )
+            for p in products
+        ]
+
+    @staticmethod
     def lookup_customer(db: Session, phone: str) -> dict:
+        phone = _normalize_phone(phone)
+        if not PHONE_PATTERN.match(phone):
+            raise BadRequestError("Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0")
         c = db.query(Customer).filter(Customer.phone == phone).first()
         if not c:
             return {"found": False, "phone": phone}
@@ -211,8 +277,9 @@ class AdminOrderService:
     @staticmethod
     def check_voucher(db: Session, code: str, order_amount: Decimal, phone: Optional[str] = None) -> AppliedVoucher:
         """Tính thử mức giảm của mã cho khách tại quầy (giới hạn lượt dùng tính theo SĐT khách, không theo nhân viên)."""
+        phone = _normalize_phone(phone)
         c = None
-        if phone and phone != WALK_IN_PHONE:
+        if PHONE_PATTERN.match(phone) and phone != WALK_IN_PHONE:
             c = db.query(Customer).filter(Customer.phone == phone).first()
         return ClientPromotionService.resolve_voucher(
             db=db,

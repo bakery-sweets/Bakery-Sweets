@@ -1,5 +1,5 @@
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 from app.api.deps import get_db, get_current_admin
 from thesweets_common.models.user import User
@@ -61,8 +61,6 @@ def update_promotion(
     admin: User = Depends(get_current_admin),
 ):
     promo = AdminPromotionService.update(db, promotion_id, data)
-    if not promo:
-        raise HTTPException(status_code=404, detail="Không tìm thấy voucher")
     return ResponseBase(message="Cập nhật voucher thành công", data=_single_out(db, promo))
 
 @router.patch("/{promotion_id}/status", response_model=ResponseBase[AdminPromotionOut], summary="Đổi trạng thái voucher")
@@ -73,6 +71,4 @@ def update_promotion_status(
     admin: User = Depends(get_current_admin),
 ):
     promo = AdminPromotionService.update_status(db, promotion_id, data.status)
-    if not promo:
-        raise HTTPException(status_code=404, detail="Không tìm thấy voucher")
     return ResponseBase(message="Cập nhật trạng thái voucher thành công", data=_single_out(db, promo))

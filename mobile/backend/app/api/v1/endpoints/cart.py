@@ -6,13 +6,8 @@ from app.api.deps import get_db, get_current_customer
 from thesweets_common.models.user import User
 from app.schemas.order import CartItemAdd, CartItemUpdate, CartItemOut
 from app.services.cart_service import CartService
-from app.services.realtime_service import RealtimeService
 
 router = APIRouter()
-
-def _notify_cart_changed(user: User):
-    # Báo các thiết bị khác của cùng tài khoản (Web / App khác) tải lại giỏ hàng
-    RealtimeService.to_user(user.phone, "cart_updated")
 
 @router.get("/cart", response_model=List[CartItemOut])
 def get_cart(
@@ -27,9 +22,7 @@ def add_to_cart(
     current_user: User = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ):
-    item = CartService.add_item(db, current_user.customer.customer_id, req)
-    _notify_cart_changed(current_user)
-    return item
+    return CartService.add_item(db, current_user, req)
 
 @router.put("/cart/{cart_id}", response_model=CartItemOut)
 def update_cart_item(
@@ -38,8 +31,7 @@ def update_cart_item(
     current_user: User = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ):
-    item = CartService.update_item(db, current_user.customer.customer_id, cart_id, req.quantity)
-    _notify_cart_changed(current_user)
+    item = CartService.update_item(db, current_user, cart_id, req.quantity)
     if item is None:
         raise HTTPException(status_code=200, detail="Đã xóa sản phẩm khỏi giỏ hàng")
     return item
@@ -50,8 +42,7 @@ def delete_cart_item(
     current_user: User = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ):
-    CartService.remove_item(db, current_user.customer.customer_id, cart_id)
-    _notify_cart_changed(current_user)
+    CartService.remove_item(db, current_user, cart_id)
     return {"message": "Đã xóa sản phẩm khỏi giỏ hàng thành công"}
 
 @router.delete("/cart")
@@ -59,6 +50,5 @@ def clear_cart(
     current_user: User = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ):
-    CartService.clear(db, current_user.customer.customer_id)
-    _notify_cart_changed(current_user)
+    CartService.clear(db, current_user)
     return {"message": "Đã làm trống giỏ hàng thành công"}

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone, time
 from sqlalchemy.orm import Session
 from app.core.exceptions import AccountExistsError, BadRequestError, NotFoundError, OutOfStockError
 from app.core.guest_account import WALK_IN_PHONE, is_guest_account
+from app.core.security import verify_guest_invoice_token
 from thesweets_common.models.order import Order, OrderDetail, Cart, OrderStatusLog
 from thesweets_common.models.product import ProductSize
 from thesweets_common.pricing import PriceBook, release_single_use_voucher
@@ -199,11 +200,14 @@ class ClientOrderService:
         return order
 
     @staticmethod
-    def create_guest_order(db: Session, data: GuestCheckoutRequest) -> Order:
+    def create_guest_order(db: Session, data: GuestCheckoutRequest, current_user: Optional[User] = None) -> Order:
         """
         Đặt hàng không đăng nhập. Đơn được gắn với tài khoản ẩn theo SĐT người đặt (giống đơn tại quầy);
         khách đăng ký bằng đúng SĐT này sau sẽ thấy lại các đơn đã đặt.
         """
+        if current_user:
+            # Đã đăng nhập thì đặt bằng tài khoản (dùng create_order)
+            raise BadRequestError("Bạn đã đăng nhập, vui lòng tải lại trang để đặt hàng bằng tài khoản")
         phone = data.customer_phone
         if phone == WALK_IN_PHONE:
             raise BadRequestError("Số điện thoại không hợp lệ")
@@ -233,8 +237,21 @@ class ClientOrderService:
         return db.query(Order).filter(Order.customer_id == customer_id).order_by(Order.order_id.desc()).all()
 
     @staticmethod
-    def get_order_by_id(db: Session, customer_id: int, order_id: int) -> Optional[Order]:
-        return db.query(Order).filter(Order.order_id == order_id, Order.customer_id == customer_id).first()
+    def get_order_by_id(db: Session, customer_id: int, order_id: int) -> Order:
+        order = db.query(Order).filter(Order.order_id == order_id, Order.customer_id == customer_id).first()
+        if not order:
+            raise NotFoundError("Không tìm thấy đơn hàng này")
+        return order
+
+    @staticmethod
+    def get_guest_invoice_order(db: Session, order_id: int, token: str) -> Order:
+        """Đơn của khách không đăng nhập, chỉ trả về khi token tải hóa đơn (cấp lúc đặt hàng) đúng với đơn này."""
+        order = None
+        if verify_guest_invoice_token(token, order_id):
+            order = db.query(Order).filter(Order.order_id == order_id).first()
+        if not order:
+            raise NotFoundError("Liên kết tải hóa đơn không hợp lệ hoặc đã hết hạn")
+        return order
 
     @staticmethod
     def cancel_order(db: Session, customer_id: int, order_id: int, note: Optional[str] = None) -> Order:

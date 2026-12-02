@@ -3,6 +3,7 @@ from app.core.exceptions import BadRequestError
 from app.core.security import verify_password, get_password_hash
 from thesweets_common.models.user import User
 from app.schemas.client.profile import ProfileUpdateRequest, ChangePasswordRequest
+from app.services.realtime_service import RealtimeService
 
 class ClientProfileService:
     @staticmethod
@@ -23,6 +24,8 @@ class ClientProfileService:
 
         db.commit()
         db.refresh(user)
+        # Báo các thiết bị khác của tài khoản (App / tab khác) tải lại thông tin cá nhân
+        RealtimeService.to_user(user.phone, "profile_updated")
         return user
 
     @staticmethod
