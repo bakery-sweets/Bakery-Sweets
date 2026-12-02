@@ -146,7 +146,7 @@ export default function OrderList() {
   // Toạ độ nút mở menu đổi trạng thái: menu dùng position: fixed để không bị khung bảng (overflow) cắt mất
   const [dropdownPos, setDropdownPos] = useState(null);
   const [rowLoadingId, setRowLoadingId] = useState(null);
-const [exportingPdf, setExportingPdf] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -393,17 +393,18 @@ const [exportingPdf, setExportingPdf] = useState(false);
   const query = normalize(search.trim().replace(/^#/, ""));
   const searched = query
     ? orders.filter(
-        (o) =>
-          normalize(o.order_code).includes(query) ||
-          normalize(o.recipient_name).includes(query) ||
-          (o.recipient_phone || "").includes(query.replace(/\s+/g, "")) ||
-          (o.customer_phone || "").includes(query.replace(/\s+/g, ""))
-      )
+      (o) =>
+        normalize(o.order_code).includes(query) ||
+        normalize(o.recipient_name).includes(query) ||
+        (o.recipient_phone || "").includes(query.replace(/\s+/g, "")) ||
+        (o.customer_phone || "").includes(query.replace(/\s+/g, ""))
+    )
     : orders;
-
+  //đếm số lượng tab
   const countFor = (key) => (key === "all" ? searched.length : searched.filter((o) => o.status === key).length);
-
+  // Lọc theo tab đang chọn
   const filteredOrders = activeTab === "all" ? searched : searched.filter((o) => o.status === activeTab);
+  //Phân trang 
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
   const page = Math.min(currentPage, totalPages);
   const visibleOrders = filteredOrders.slice((page - 1) * pageSize, page * pageSize);
@@ -621,148 +622,148 @@ const [exportingPdf, setExportingPdf] = useState(false);
                   const isOpen = activeDropdownOrderId === o.order_id;
                   const isRowLoading = rowLoadingId === o.order_id;
                   return (
-                  <tr
-                    key={o.order_id}
-                    data-order-id={o.order_id}
-                    className={`order-row ${selectedId === o.order_id ? "is-selected" : ""}`}
-                    tabIndex={0}
-                    onClick={() => openOrder(o)}
-                    onKeyDown={(e) => {
-                      if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                        e.preventDefault();
-                        openOrder(o);
-                      }
-                    }}
-                  >
-                    <td>
-                      <span className="order-code">#{o.order_code}</span>
-                    </td>
-                    <td>
-                      <div className="order-customer-name">{o.recipient_name}</div>
-                      <div className="order-customer-phone">{o.recipient_phone}</div>
-                    </td>
-                    <td>
-                      <div className={`order-pickup ${urgent ? "is-urgent" : ""}`} title={o.notes ? `Ghi chú: ${o.notes}` : undefined}>
-                        <ion-icon name="time-outline"></ion-icon>
-                        <span>{formatDateTime(o.pickup_time)}</span>
-                        {o.notes && (
-                          <ion-icon
-                            name="document-text"
-                            style={{ color: "#d97706", fontSize: "14px", marginLeft: "4px" }}
-                            title={`Có ghi chú: ${o.notes}`}
-                          />
-                        )}
-                      </div>
-                    </td>
-                    <td className="col-items">
-                      <div className="order-items">
-                        {o.details.map((it) => (
-                          <div key={`${it.product_id}-${it.size_id}`} className="order-item">
-                            <strong>{it.quantity}x</strong> {it.product_name} <span className="order-item-size">({it.size_name})</span>
-                          </div>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="col-currency">
-                      <span className="order-total">{formatVND(o.final_cost, " đ")}</span>
-                    </td>
-                    <td className="col-payment">
-                      <div className="order-pay-method">{PAYMENT_METHOD[o.payment_method] || o.payment_method}</div>
-                      <div className={`order-pay-status is-${(o.payment_status || "unpaid").toLowerCase()}`}>
-                        {PAYMENT_STATUS[o.payment_status] || o.payment_status}
-                      </div>
-                    </td>
-                    <td className="col-status">
-                      <div className="order-status-wrapper">
-                        {canChangeStatus ? (
-                          <button
-                            type="button"
-                            className={`badge-pill order-badge order-badge-interactive ${st.badge}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const r = e.currentTarget.getBoundingClientRect();
-                              // Mở lên trên khi dưới nút không đủ chỗ (~260px)
-                              setDropdownPos({ left: r.left, top: r.bottom + 6, bottom: window.innerHeight - r.top + 6, up: window.innerHeight - r.bottom < 260 });
-                              setActiveDropdownOrderId(isOpen ? null : o.order_id);
-                            }}
-                            disabled={isRowLoading}
-                            title="Nhấp để chuyển nhanh trạng thái đơn hàng"
-                            aria-haspopup="true"
-                            aria-expanded={isOpen}
-                          >
-                            {isRowLoading && <span className="order-badge-spinner"></span>}
-                            <span>{st.label || o.status}</span>
-                            <svg
-                              className={`order-badge-chevron ${isOpen ? "is-open" : ""}`}
-                              viewBox="0 0 20 20"
-                              fill="currentColor"
-                              aria-hidden="true"
+                    <tr
+                      key={o.order_id}
+                      data-order-id={o.order_id}
+                      className={`order-row ${selectedId === o.order_id ? "is-selected" : ""}`}
+                      tabIndex={0}
+                      onClick={() => openOrder(o)}
+                      onKeyDown={(e) => {
+                        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                          e.preventDefault();
+                          openOrder(o);
+                        }
+                      }}
+                    >
+                      <td>
+                        <span className="order-code">#{o.order_code}</span>
+                      </td>
+                      <td>
+                        <div className="order-customer-name">{o.recipient_name}</div>
+                        <div className="order-customer-phone">{o.recipient_phone}</div>
+                      </td>
+                      <td>
+                        <div className={`order-pickup ${urgent ? "is-urgent" : ""}`} title={o.notes ? `Ghi chú: ${o.notes}` : undefined}>
+                          <ion-icon name="time-outline"></ion-icon>
+                          <span>{formatDateTime(o.pickup_time)}</span>
+                          {o.notes && (
+                            <ion-icon
+                              name="document-text"
+                              style={{ color: "#d97706", fontSize: "14px", marginLeft: "4px" }}
+                              title={`Có ghi chú: ${o.notes}`}
+                            />
+                          )}
+                        </div>
+                      </td>
+                      <td className="col-items">
+                        <div className="order-items">
+                          {o.details.map((it) => (
+                            <div key={`${it.product_id}-${it.size_id}`} className="order-item">
+                              <strong>{it.quantity}x</strong> {it.product_name} <span className="order-item-size">({it.size_name})</span>
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="col-currency">
+                        <span className="order-total">{formatVND(o.final_cost, " đ")}</span>
+                      </td>
+                      <td className="col-payment">
+                        <div className="order-pay-method">{PAYMENT_METHOD[o.payment_method] || o.payment_method}</div>
+                        <div className={`order-pay-status is-${(o.payment_status || "unpaid").toLowerCase()}`}>
+                          {PAYMENT_STATUS[o.payment_status] || o.payment_status}
+                        </div>
+                      </td>
+                      <td className="col-status">
+                        <div className="order-status-wrapper">
+                          {canChangeStatus ? (
+                            <button
+                              type="button"
+                              className={`badge-pill order-badge order-badge-interactive ${st.badge}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const r = e.currentTarget.getBoundingClientRect();
+                                // Mở lên trên khi dưới nút không đủ chỗ (~260px)
+                                setDropdownPos({ left: r.left, top: r.bottom + 6, bottom: window.innerHeight - r.top + 6, up: window.innerHeight - r.bottom < 260 });
+                                setActiveDropdownOrderId(isOpen ? null : o.order_id);
+                              }}
+                              disabled={isRowLoading}
+                              title="Nhấp để chuyển nhanh trạng thái đơn hàng"
+                              aria-haspopup="true"
+                              aria-expanded={isOpen}
                             >
-                              <path
-                                fillRule="evenodd"
-                                d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
-                                clipRule="evenodd"
-                              />
-                            </svg>
-                          </button>
-                        ) : (
-                          <span className={`badge-pill order-badge ${st.badge}`}>
-                            <span>{st.label || o.status}</span>
-                          </span>
-                        )}
+                              {isRowLoading && <span className="order-badge-spinner"></span>}
+                              <span>{st.label || o.status}</span>
+                              <svg
+                                className={`order-badge-chevron ${isOpen ? "is-open" : ""}`}
+                                viewBox="0 0 20 20"
+                                fill="currentColor"
+                                aria-hidden="true"
+                              >
+                                <path
+                                  fillRule="evenodd"
+                                  d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                                  clipRule="evenodd"
+                                />
+                              </svg>
+                            </button>
+                          ) : (
+                            <span className={`badge-pill order-badge ${st.badge}`}>
+                              <span>{st.label || o.status}</span>
+                            </span>
+                          )}
 
-                        {isOpen && canChangeStatus && (
-                          <div
-                            className={`order-status-popover ${(dropdownPos ? dropdownPos.up : isNearBottom) ? "is-dropup" : ""}`}
-                            style={dropdownPos ? {
-                              position: "fixed",
-                              left: dropdownPos.left,
-                              top: dropdownPos.up ? "auto" : dropdownPos.top,
-                              bottom: dropdownPos.up ? dropdownPos.bottom : "auto",
-                            } : undefined}
-                            onClick={(e) => e.stopPropagation()}
-                            role="menu"
-                          >
-                            <div className="order-popover-header">Chuyển trạng thái</div>
-                            {o.next_statuses
-                              .filter((s) => s !== "Cancelled")
-                              .map((s) => {
-                                const stepInfo = NEXT_STEP[s] || { label: ORDER_STATUS[s]?.label || s, icon: "arrow-forward-outline" };
-                                return (
+                          {isOpen && canChangeStatus && (
+                            <div
+                              className={`order-status-popover ${(dropdownPos ? dropdownPos.up : isNearBottom) ? "is-dropup" : ""}`}
+                              style={dropdownPos ? {
+                                position: "fixed",
+                                left: dropdownPos.left,
+                                top: dropdownPos.up ? "auto" : dropdownPos.top,
+                                bottom: dropdownPos.up ? dropdownPos.bottom : "auto",
+                              } : undefined}
+                              onClick={(e) => e.stopPropagation()}
+                              role="menu"
+                            >
+                              <div className="order-popover-header">Chuyển trạng thái</div>
+                              {o.next_statuses
+                                .filter((s) => s !== "Cancelled")
+                                .map((s) => {
+                                  const stepInfo = NEXT_STEP[s] || { label: ORDER_STATUS[s]?.label || s, icon: "arrow-forward-outline" };
+                                  return (
+                                    <button
+                                      key={s}
+                                      type="button"
+                                      className="order-popover-item is-primary"
+                                      onClick={() => handleQuickStatusChange(o, s)}
+                                      role="menuitem"
+                                    >
+                                      <ion-icon name={stepInfo.icon}></ion-icon>
+                                      <span>{stepInfo.label}</span>
+                                    </button>
+                                  );
+                                })}
+                              {o.next_statuses.includes("Cancelled") && (
+                                <>
+                                  <div className="order-popover-divider"></div>
                                   <button
-                                    key={s}
                                     type="button"
-                                    className="order-popover-item is-primary"
-                                    onClick={() => handleQuickStatusChange(o, s)}
+                                    className="order-popover-item is-danger"
+                                    onClick={() => handleQuickStatusChange(o, "Cancelled")}
                                     role="menuitem"
                                   >
-                                    <ion-icon name={stepInfo.icon}></ion-icon>
-                                    <span>{stepInfo.label}</span>
+                                    <ion-icon name="close-circle-outline"></ion-icon>
+                                    <span>Hủy đơn hàng...</span>
                                   </button>
-                                );
-                              })}
-                            {o.next_statuses.includes("Cancelled") && (
-                              <>
-                                <div className="order-popover-divider"></div>
-                                <button
-                                  type="button"
-                                  className="order-popover-item is-danger"
-                                  onClick={() => handleQuickStatusChange(o, "Cancelled")}
-                                  role="menuitem"
-                                >
-                                  <ion-icon name="close-circle-outline"></ion-icon>
-                                  <span>Hủy đơn hàng...</span>
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </td>
-                    <td className="col-actions" aria-hidden="true">
-                      <ion-icon name="chevron-forward-outline"></ion-icon>
-                    </td>
-                  </tr>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      <td className="col-actions" aria-hidden="true">
+                        <ion-icon name="chevron-forward-outline"></ion-icon>
+                      </td>
+                    </tr>
                   );
                 })}
               </tbody>
