@@ -1,7 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { adminOrdersApi } from "../../api/admin";
-import { apiErrorMessage } from "../../utils/format";
-import popup from "../../utils/popup";
+import { useState } from "react";
 import {
   DATE_FIELDS,
   DATE_PRESETS,
@@ -9,13 +6,11 @@ import {
   METHOD_OPTIONS,
   PAY_STATUS_OPTIONS,
   activeChips,
-  describeFilters,
   filterError,
-  toConditions,
 } from "./orderFilters";
 
-// Khung "Lọc nâng cao" của trang đơn hàng.
-//  - Mở khung: mọi lựa chọn chỉ nằm trong bản nháp, bấm "Áp dụng" mới lọc (gọi POST /admin/orders/search).
+// Khung "Lọc nâng cao" của trang đơn hàng (chỉ giữ lựa chọn; trang danh sách gửi điều kiện lên POST /admin/orders/query).
+//  - Mở khung: mọi lựa chọn chỉ nằm trong bản nháp, bấm "Áp dụng" mới lọc.
 //    Đóng khung bằng ✕ mà không áp dụng thì bỏ các lựa chọn vừa chọn.
 //  - Đóng khung khi đang lọc: hiện các nhãn "Hẹn lấy: Hôm nay ✕"... để bỏ nhanh từng điều kiện.
 
@@ -49,13 +44,9 @@ function Range({ type, from, to, onFrom, onTo, label }) {
   );
 }
 
-export default function AdvancedOrderFilter({ open, onClose, filters, onApply, onResult, resultCount }) {
+export default function AdvancedOrderFilter({ open, onClose, filters, onApply, resultCount }) {
   const [draft, setDraft] = useState(filters);
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
-  const onResultRef = useRef(onResult);
-  useEffect(() => {
-    onResultRef.current = onResult;
-  });
 
   // Mở khung: bắt đầu từ bộ lọc đang áp dụng
   const [lastOpen, setLastOpen] = useState(open);
@@ -63,25 +54,6 @@ export default function AdvancedOrderFilter({ open, onClose, filters, onApply, o
     setLastOpen(open);
     if (open) setDraft(filters);
   }
-
-  // Bộ lọc đã áp dụng đổi -> gọi backend
-  const key = JSON.stringify(toConditions(filters));
-  const summary = describeFilters(filters);
-  useEffect(() => {
-    const conds = JSON.parse(key);
-    if (!conds.length) {
-      onResultRef.current(null, "");
-      return undefined;
-    }
-    let ignore = false;
-    adminOrdersApi
-      .search(conds)
-      .then((res) => !ignore && onResultRef.current(res.data, summary))
-      .catch((err) => !ignore && popup.error(apiErrorMessage(err, "Không lọc được đơn hàng")));
-    return () => {
-      ignore = true;
-    };
-  }, [key, summary]);
 
   const error = filterError(draft);
   const dirty = JSON.stringify(draft) !== JSON.stringify(filters);

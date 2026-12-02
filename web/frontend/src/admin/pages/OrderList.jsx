@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import AdminHeader from "../components/AdminHeader";
 import CreateOrderModal, { WALK_IN_PHONE } from "../components/CreateOrderModal";
 import AdvancedOrderFilter from "../components/AdvancedOrderFilter";
-import { EMPTY_FILTERS } from "../components/orderFilters";
+import { EMPTY_FILTERS, describeFilters, toConditions } from "../components/orderFilters";
 import { adminOrdersApi } from "../../api/admin";
 import { formatVND, formatDateTime, apiErrorMessage, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS } from "../../utils/format";
 import popup from "../../utils/popup";
@@ -15,6 +15,7 @@ import "./OrderList.css";
 
 const URGENT_WINDOW_MS = 2 * 60 * 60 * 1000;
 const AUTO_REFRESH_MS = 30 * 1000;
+const FINISHED_TABS = ["all", "Completed", "Cancelled"];
 const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 
 // Đơn chưa xong và giờ hẹn lấy bánh trong vòng 2 tiếng tới (hoặc đã quá giờ)
@@ -73,10 +74,6 @@ const TABS = [
   { key: "Cancelled", label: "Đã Hủy" },
 ];
 
-// Bỏ dấu tiếng Việt để gõ "nguyen" vẫn tìm ra "Nguyễn"
-const normalize = (s) =>
-  (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
-
 // Giới hạn ghi chú tối đa 50 chữ (nếu dữ liệu cũ vượt quá thì cắt gọn)
 const truncateWords = (str, maxWords = 50) => {
   if (!str) return "";
@@ -134,10 +131,18 @@ function StatusStepper({ status }) {
 export default function OrderList() {
   const [activeTab, setActiveTab] = useState("all");
   const [search, setSearch] = useState("");
-  // Lọc nâng cao: lựa chọn trên thanh lọc + kết quả backend trả về ({ ids: Set<order_id>, summary }, null là không lọc)
+  // Ô tìm nhanh gửi lên máy chủ sau khi ngừng gõ 300ms
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  // Lọc nâng cao: lựa chọn đã áp dụng (đổi thành điều kiện gửi lên máy chủ)
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [advanced, setAdvanced] = useState(null);
   const [showFilter, setShowFilter] = useState(false);
+  // Danh sách phân trang ở máy chủ: orders chỉ là các đơn của trang đang xem
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState({});
+  const [finishedTodayOnly, setFinishedTodayOnly] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
+  // Bộ tham số (tab, trang, số đơn/trang, tìm kiếm, lọc) của dữ liệu đang hiển thị: khác bộ đang chọn nghĩa là đang tải trang mới
+  const [loadedKey, setLoadedKey] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [selectedOrder, setSelectedOrder] = useState(null);
@@ -158,6 +163,10 @@ export default function OrderList() {
   const navigate = useNavigate();
   // Tăng mỗi lần tải/thao tác: phản hồi danh sách về muộn (VD: auto-refresh chạy song song lúc đổi trạng thái) sẽ bị bỏ qua
   const loadSeq = useRef(0);
+  // Chuyển đơn bằng phím ↑/↓ sang trang khác: sau khi tải trang mới thì mở đơn đầu ("first") / cuối ("last")
+  const pendingSelect = useRef(null);
+  const conditions = useMemo(() => toConditions(filters), [filters]);
+  const reload = () => setReloadKey((k) => k + 1);
 
   // Mở modal tạo đơn khi đi từ nút "Tạo Đơn Nhanh" ở Dashboard (/admin/orders?create=true),
   // rồi xóa param khỏi URL để tải lại trang không bị mở lại
@@ -197,35 +206,64 @@ export default function OrderList() {
     };
   }, [activeDropdownOrderId]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Chỉ tải một trang đơn (theo tab, tìm kiếm, lọc nâng cao) và số đơn từng tab — không tải toàn bộ lịch sử đơn
+  const requestKey = JSON.stringify([activeTab, currentPage, pageSize, debouncedSearch, conditions]);
   const loadOrders = useCallback(async () => {
     const seq = ++loadSeq.current;
+    const key = JSON.stringify([activeTab, currentPage, pageSize, debouncedSearch, conditions]);
     try {
-      const res = await adminOrdersApi.getAll();
+      const res = await adminOrdersApi.query({
+        tab: activeTab,
+        page: currentPage,
+        page_size: pageSize,
+        keyword: debouncedSearch || null,
+        conditions,
+      });
       if (seq !== loadSeq.current) return;
-      setOrders(res.data);
+      const d = res.data;
+      setOrders(d.items);
+      setTotal(d.total);
+      setCounts(d.counts);
+      setFinishedTodayOnly(d.finished_today_only);
+      if (d.page !== currentPage) setCurrentPage(d.page);
       // Đồng bộ phiếu đang mở với dữ liệu mới (đơn có thể vừa được nhân viên khác cập nhật)
-      setSelectedOrder((prev) => (prev && res.data.find((o) => o.order_id === prev.order_id)) || prev);
+      const pick = pendingSelect.current;
+      pendingSelect.current = null;
+      const target = pick === "first" ? d.items[0] : pick === "last" ? d.items[d.items.length - 1] : null;
+      if (target) {
+        setSelectedOrder(target);
+        setCancelMode(false);
+        setCancelReason("");
+      } else {
+        setSelectedOrder((prev) => (prev && d.items.find((o) => o.order_id === prev.order_id)) || prev);
+      }
       setLastUpdated(new Date());
+      setLoadedKey(key);
       setError("");
     } catch (err) {
       if (seq !== loadSeq.current) return;
       setError(apiErrorMessage(err, "Không tải được danh sách đơn hàng"));
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
-  }, []);
+  }, [activeTab, currentPage, pageSize, debouncedSearch, conditions]);
 
+  // Tải lại khi đổi tab / trang / tìm kiếm / bộ lọc (hoặc gọi reload); tự làm mới định kỳ khi tab trình duyệt đang hiển thị
   useEffect(() => {
     loadOrders();
-    // Tự làm mới định kỳ khi tab trình duyệt đang hiển thị
     const timer = setInterval(() => {
       if (!document.hidden) loadOrders();
     }, AUTO_REFRESH_MS);
     return () => clearInterval(timer);
-  }, [loadOrders]);
+  }, [loadOrders, reloadKey]);
 
-  // Có đơn mới hoặc đơn vừa được cập nhật (khách hủy, nhân viên khác đổi trạng thái): tải lại ngay
-  useRealtimeEvent(["new_order", "order_updated"], () => loadOrders());
+  // Có đơn mới hoặc đơn vừa được cập nhật (khách hủy, nhân viên khác đổi trạng thái): tải lại trang đang xem
+  useRealtimeEvent(["new_order", "order_updated"], () => reload());
 
   // In phiếu thu xong thì bỏ chế độ in riêng phiếu để trang hiển thị lại bình thường
   useEffect(() => {
@@ -236,7 +274,7 @@ export default function OrderList() {
 
   const handleRefresh = () => {
     setLoading(true);
-    loadOrders();
+    reload();
   };
 
   const handleSearch = (value) => {
@@ -254,18 +292,18 @@ export default function OrderList() {
 
   const closePanel = () => setSelectedOrder(null);
 
-  // Đơn vừa tạo tại quầy: đưa lên đầu danh sách, mở ngay chi tiết để nhân viên đối soát, rồi tải lại từ server
+  // Đơn vừa tạo tại quầy: về tab Tất cả, bỏ tìm kiếm / lọc, mở ngay chi tiết để nhân viên đối soát, rồi tải lại từ server
   const handleOrderCreated = (order) => {
     setIsCreateModalOpen(false);
-    loadSeq.current++;
-    setOrders((prev) => [order, ...prev.filter((o) => o.order_id !== order.order_id)]);
     setActiveTab("all");
     setSearch("");
+    setDebouncedSearch("");
+    setFilters(EMPTY_FILTERS);
     setCurrentPage(1);
     setSelectedOrder(order);
     setCancelMode(false);
     setCancelReason("");
-    loadOrders();
+    reload();
   };
 
   // In riêng phiếu thu của đơn đang mở (CSS @media print ẩn phần còn lại của trang)
@@ -295,6 +333,7 @@ export default function OrderList() {
       setCancelMode(false);
       setCancelReason("");
       popup.success(successMessage(updated));
+      reload();
     } catch (err) {
       popup.error(apiErrorMessage(err, fallback));
     } finally {
@@ -389,6 +428,7 @@ export default function OrderList() {
       setOrders((prev) => prev.map((o) => (o.order_id === updated.order_id ? updated : o)));
       setSelectedOrder((prev) => (prev?.order_id === updated.order_id ? updated : prev));
       popup.success(`Đơn #${updated.order_code} đã chuyển sang "${ORDER_STATUS[updated.status]?.label || updated.status}".`);
+      reload();
     } catch (err) {
       popup.error(apiErrorMessage(err, "Cập nhật trạng thái thất bại"));
     } finally {
@@ -396,39 +436,37 @@ export default function OrderList() {
     }
   };
 
-  const query = normalize(search.trim().replace(/^#/, ""));
-  // Đang lọc nâng cao: chỉ giữ các đơn backend trả về (trạng thái vẫn cập nhật theo danh sách mới nhất)
-  const baseOrders = advanced ? orders.filter((o) => advanced.ids.has(o.order_id)) : orders;
-  const searched = query
-    ? baseOrders.filter(
-      (o) =>
-        normalize(o.order_code).includes(query) ||
-        normalize(o.recipient_name).includes(query) ||
-        (o.recipient_phone || "").includes(query.replace(/\s+/g, "")) ||
-        (o.customer_phone || "").includes(query.replace(/\s+/g, ""))
-    )
-    : baseOrders;
-  //đếm số lượng tab
-  const countFor = (key) => (key === "all" ? searched.length : searched.filter((o) => o.status === key).length);
-  // Lọc theo tab đang chọn
-  const filteredOrders = activeTab === "all" ? searched : searched.filter((o) => o.status === activeTab);
-  //Phân trang 
-  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+  const query = debouncedSearch;
+  const filtering = conditions.length > 0;
+  //đếm số lượng tab (máy chủ đếm sẵn)
+  const countFor = (key) => counts[key] ?? 0;
+  //Phân trang (máy chủ trả sẵn đúng trang đang xem)
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(currentPage, totalPages);
-  const visibleOrders = filteredOrders.slice((page - 1) * pageSize, page * pageSize);
+  const pageStart = (page - 1) * pageSize;
 
   const lastUpdatedText = lastUpdated?.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
-  const showSkeleton = loading && orders.length === 0;
+  const showSkeleton = loading && !lastUpdated;
+  // Vừa đổi tab / trang / số đơn mỗi trang / tìm kiếm / lọc mà máy chủ chưa trả về: làm mờ bảng cũ
+  const refreshing = Boolean(lastUpdated) && loadedKey !== requestKey && !error;
 
   const selectedId = selectedOrder?.order_id;
-  const selectedIndex = selectedOrder ? filteredOrders.findIndex((o) => o.order_id === selectedId) : -1;
+  const selectedIndex = selectedOrder ? orders.findIndex((o) => o.order_id === selectedId) : -1;
+  // Vị trí của đơn đang mở trong toàn bộ danh sách (mọi trang)
+  const selectedPosition = selectedIndex >= 0 ? pageStart + selectedIndex : -1;
 
-  // Chuyển sang đơn trước/sau trong danh sách đang lọc, tự lật trang nếu đơn nằm ở trang khác
+  // Chuyển sang đơn trước/sau trong danh sách đang lọc, tự lật trang (tải trang mới từ máy chủ) nếu hết trang
   const goToSibling = (step) => {
-    const target = filteredOrders[selectedIndex + step];
-    if (selectedIndex < 0 || !target) return;
-    openOrder(target);
-    setCurrentPage(Math.floor((selectedIndex + step) / pageSize) + 1);
+    if (selectedIndex < 0) return;
+    const target = orders[selectedIndex + step];
+    if (target) return openOrder(target);
+    if (step > 0 && page < totalPages) {
+      pendingSelect.current = "first";
+      setCurrentPage(page + 1);
+    } else if (step < 0 && page > 1) {
+      pendingSelect.current = "last";
+      setCurrentPage(page - 1);
+    }
   };
 
   // Phím tắt khi panel đang mở: Esc đóng (hoặc thoát ô nhập lý do hủy), ↑/↓ chuyển đơn trước/sau.
@@ -467,18 +505,15 @@ export default function OrderList() {
     if (error && orders.length === 0) {
       return <EmptyState icon="cloud-offline-outline" title="Không tải được đơn hàng" text={error} actionLabel="Thử lại" onAction={handleRefresh} />;
     }
-    if (orders.length === 0) {
-      return <EmptyState icon="receipt-outline" title="Chưa có đơn hàng nào" text="Đơn hàng mới sẽ xuất hiện ở đây khi khách đặt bánh." />;
-    }
     const tabLabel = TABS.find((t) => t.key === activeTab)?.label;
-    if (advanced && !query) {
+    if (filtering && !query) {
       return (
         <EmptyState
           icon="funnel-outline"
           title="Không có đơn nào khớp bộ lọc"
-          text={`${advanced.summary}${activeTab !== "all" ? ` (trong mục "${tabLabel}")` : ""}.`}
+          text={`${describeFilters(filters)}${activeTab !== "all" ? ` (trong mục "${tabLabel}")` : ""}.`}
           actionLabel="Bỏ lọc"
-          onAction={() => setFilters(EMPTY_FILTERS)}
+          onAction={() => applyFilters(EMPTY_FILTERS)}
         />
       );
     }
@@ -493,7 +528,26 @@ export default function OrderList() {
         />
       );
     }
+    if (finishedTodayOnly && (activeTab === "Completed" || activeTab === "Cancelled")) {
+      return (
+        <EmptyState
+          icon="calendar-outline"
+          title={`Hôm nay chưa có đơn ở mục "${tabLabel}"`}
+          text="Muốn xem đơn của ngày khác, chọn thời gian trong Lọc nâng cao."
+          actionLabel="Chọn thời gian"
+          onAction={() => setShowFilter(true)}
+        />
+      );
+    }
+    if (finishedTodayOnly && activeTab === "all") {
+      return <EmptyState icon="cafe-outline" title="Chưa có đơn nào cần xử lý" text="Đơn mới và đơn hoàn tất trong hôm nay sẽ hiện ở đây." />;
+    }
     return <EmptyState icon="file-tray-outline" title={`Không có đơn ở mục "${tabLabel}"`} text="Đơn hàng sẽ hiện ở đây khi chuyển sang trạng thái này." />;
+  };
+
+  const applyFilters = (f) => {
+    setFilters(f);
+    setCurrentPage(1);
   };
 
   const handleExportInvoice = async () => {
@@ -524,7 +578,7 @@ export default function OrderList() {
         <div className="admin-page-header-row">
           <div className="admin-page-title-group">
             <h1>Quản Lý Đơn Hàng &amp; Hóa Đơn</h1>
-            <p>Theo dõi {orders.length} đơn đặt hàng, lịch hẹn nhận tại quầy &amp; đối soát hóa đơn bán lẻ</p>
+            <p>Đơn đang xử lý, lịch hẹn nhận tại quầy &amp; đối soát hóa đơn bán lẻ trong ngày</p>
           </div>
 
           <div className="admin-page-actions">
@@ -573,12 +627,12 @@ export default function OrderList() {
             </div>
             <button
               type="button"
-              className={showFilter || advanced ? "btn-pill-primary" : "btn-pill-outline"}
+              className={showFilter || filtering ? "btn-pill-primary" : "btn-pill-outline"}
               onClick={() => setShowFilter((v) => !v)}
               aria-expanded={showFilter}
             >
               <ion-icon name="options-outline"></ion-icon>
-              <span>Lọc nâng cao{advanced ? ` (${advanced.ids.size})` : ""}</span>
+              <span>Lọc nâng cao{filtering ? ` (${total})` : ""}</span>
             </button>
             <div className="order-toolbar-meta">
               {lastUpdatedText && (
@@ -608,7 +662,7 @@ export default function OrderList() {
                 <span className="order-pagesize-unit">đơn/trang</span>
               </div>
               <span className="order-toolbar-total">
-                (Tổng <strong>{filteredOrders.length}</strong> đơn)
+                (Tổng <strong>{total}</strong> đơn)
               </span>
             </div>
           </div>
@@ -617,19 +671,21 @@ export default function OrderList() {
             open={showFilter}
             onClose={() => setShowFilter(false)}
             filters={filters}
-            onApply={setFilters}
-            resultCount={advanced ? advanced.ids.size : null}
-            onResult={(found, summary) => {
-              setCurrentPage(1);
-              if (!found) return setAdvanced(null);
-              // Gộp đơn trả về vào danh sách (phòng khi có đơn mới chưa được tải) rồi lọc theo id
-              setOrders((prev) => {
-                const known = new Set(prev.map((o) => o.order_id));
-                return [...found.filter((o) => !known.has(o.order_id)), ...prev];
-              });
-              setAdvanced({ ids: new Set(found.map((o) => o.order_id)), summary });
-            }}
+            onApply={applyFilters}
+            resultCount={filtering ? total : null}
           />
+
+          {/* Không tìm kiếm / không chọn thời gian: đơn đã xong chỉ hiện trong hôm nay */}
+          {finishedTodayOnly && FINISHED_TABS.includes(activeTab) && !showFilter && (
+            <div className="order-scope-note">
+              <ion-icon name="calendar-outline"></ion-icon>
+              <span>
+                {activeTab === "all" ? "Đơn đang xử lý hiện đầy đủ; đơn đã hoàn tất / đã hủy chỉ hiện trong " : "Đang hiện đơn trong "}
+                <strong>hôm nay</strong>. Tìm theo mã đơn / SĐT để tra mọi thời gian.
+              </span>
+              <button type="button" onClick={() => setShowFilter(true)}>Xem ngày khác</button>
+            </div>
+          )}
 
           {error && orders.length > 0 && (
             <div className="order-error-banner" role="alert">
@@ -639,7 +695,7 @@ export default function OrderList() {
           )}
 
           <div className="admin-table-clean-wrapper">
-            <table className="admin-table-clean" aria-busy={loading}>
+            <table className={`admin-table-clean ${refreshing ? "is-refreshing" : ""}`} aria-busy={loading || refreshing}>
               <thead>
                 <tr>
                   <th>MÃ ĐƠN</th>
@@ -654,17 +710,17 @@ export default function OrderList() {
               </thead>
               <tbody>
                 {showSkeleton && <SkeletonRows />}
-                {!showSkeleton && filteredOrders.length === 0 && (
+                {!showSkeleton && orders.length === 0 && (
                   <tr className="order-static-row">
                     <td colSpan="8">{renderEmptyState()}</td>
                   </tr>
                 )}
-                {visibleOrders.map((o, idx) => {
+                {orders.map((o, idx) => {
                   const urgent = isUrgent(o);
                   const st = ORDER_STATUS[o.status] || {};
                   const pay = PAYMENT_BADGE[o.payment_status] || PAYMENT_BADGE.Unpaid;
                   const canChangeStatus = o.next_statuses && o.next_statuses.length > 0;
-                  const isNearBottom = idx >= visibleOrders.length - 2 && visibleOrders.length >= 3;
+                  const isNearBottom = idx >= orders.length - 2 && orders.length >= 3;
                   const isOpen = activeDropdownOrderId === o.order_id;
                   const isRowLoading = rowLoadingId === o.order_id;
                   return (
@@ -816,10 +872,10 @@ export default function OrderList() {
             </table>
           </div>
 
-          {(totalPages > 1 || filteredOrders.length > PAGE_SIZE_OPTIONS[0]) && (
+          {(totalPages > 1 || total > PAGE_SIZE_OPTIONS[0]) && (
             <div className="order-pagination">
               <span className="order-pagination-info">
-                Hiển thị {filteredOrders.length === 0 ? 0 : (page - 1) * pageSize + 1} - {(page - 1) * pageSize + visibleOrders.length} trên {filteredOrders.length} đơn
+                Hiển thị {total === 0 ? 0 : pageStart + 1} - {pageStart + orders.length} trên {total} đơn
               </span>
               {totalPages > 1 && (
                 <div className="order-pagination-controls">
@@ -856,15 +912,15 @@ export default function OrderList() {
                 <span className="order-panel-subtitle">Đặt lúc {formatDateTime(selectedOrder.order_date)}</span>
               </div>
               <div className="order-panel-nav">
-                {selectedIndex >= 0 && (
+                {selectedPosition >= 0 && (
                   <span className="order-panel-position">
-                    {selectedIndex + 1}/{filteredOrders.length}
+                    {selectedPosition + 1}/{total}
                   </span>
                 )}
                 <button
                   type="button"
                   className="order-icon-btn"
-                  disabled={selectedIndex <= 0}
+                  disabled={selectedPosition <= 0}
                   onClick={() => goToSibling(-1)}
                   title="Đơn trước (phím ↑)"
                   aria-label="Đơn trước"
@@ -874,7 +930,7 @@ export default function OrderList() {
                 <button
                   type="button"
                   className="order-icon-btn"
-                  disabled={selectedIndex < 0 || selectedIndex >= filteredOrders.length - 1}
+                  disabled={selectedPosition < 0 || selectedPosition >= total - 1}
                   onClick={() => goToSibling(1)}
                   title="Đơn sau (phím ↓)"
                   aria-label="Đơn sau"

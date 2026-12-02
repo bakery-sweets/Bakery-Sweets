@@ -1658,3 +1658,46 @@
     overflow: visible;
   }
 }
+
+/* Ghi chú phạm vi: đơn đã hoàn tất / đã hủy chỉ hiện trong hôm nay */
+.order-scope-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px dashed #e2e8f0;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.order-scope-note > ion-icon {
+  font-size: 16px;
+  color: #94a3b8;
+}
+
+.order-scope-note strong {
+  color: #1e293b;
+}
+
+.order-scope-note button {
+  margin-left: auto;
+  border: none;
+  background: none;
+  padding: 0;
+  color: #db2777;
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* Đang tải trang mới (đổi tab / trang / số đơn mỗi trang...): làm mờ dữ liệu cũ cho tới khi máy chủ trả về */
+.admin-table-clean.is-refreshing tbody {
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}

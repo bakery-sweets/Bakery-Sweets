@@ -52,6 +52,8 @@ export const adminCategoriesApi = {
 export const adminOrdersApi = {
   getAll: (params) => axiosClient.get("/admin/orders", { params }),
   getById: (id) => axiosClient.get(`/admin/orders/${id}`),
+  // Một trang đơn hàng + số đơn từng tab: { tab, page, page_size, keyword, conditions }
+  query: (body) => axiosClient.post("/admin/orders/query", body),
   // Tìm kiếm nâng cao: conditions = [{ join: and | or, field, op, value }]
   search: (conditions) => axiosClient.post("/admin/orders/search", { conditions }),
   updateStatus: (id, status, note) => axiosClient.patch(`/admin/orders/${id}/status`, { status, note }),

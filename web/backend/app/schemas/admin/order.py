@@ -197,3 +197,25 @@ class OrderSearchCondition(BaseModel):
 
 class OrderSearchIn(BaseModel):
     conditions: List[OrderSearchCondition] = Field(..., min_length=1, max_length=10)
+
+# ===== Danh sách đơn hàng phân trang ở máy chủ (màn hình Quản lý đơn hàng) =====
+OrderTab = Literal["all", "Pending", "Processing", "Ready", "Completed", "Cancelled"]
+
+class AdminOrderQueryIn(BaseModel):
+    tab: OrderTab = "all"
+    page: int = Field(1, ge=1)
+    page_size: int = Field(10, ge=1, le=100)
+    # Ô tìm nhanh: mã đơn / tên / SĐT người nhận / SĐT tài khoản khách (tìm trên toàn bộ lịch sử)
+    keyword: Optional[str] = Field(None, max_length=100)
+    # Điều kiện của khung "Lọc nâng cao" (có thể rỗng)
+    conditions: List[OrderSearchCondition] = Field(default_factory=list, max_length=20)
+
+class AdminOrderPageOut(BaseModel):
+    items: List[AdminOrderOut]
+    total: int                  # Số đơn của tab đang chọn
+    page: int
+    page_size: int
+    total_pages: int
+    counts: dict                # Số đơn từng tab: {"all": ..., "Pending": ..., ...}
+    # True: không tìm kiếm / không chọn thời gian -> đơn Hoàn tất / Đã hủy chỉ tính các đơn xong trong hôm nay
+    finished_today_only: bool
