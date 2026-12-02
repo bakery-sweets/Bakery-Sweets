@@ -72,6 +72,8 @@ export const adminUsersApi = {
   create: (data) => axiosClient.post("/admin/users", data),
   update: (phone, data) => axiosClient.patch(`/admin/users/${phone}`, data),
   toggleStatus: (phone, data) => axiosClient.patch(`/admin/users/${phone}/status`, data),
+  // Một trang tài khoản + số tài khoản từng vai trò: { role, keyword, page, page_size }
+  getPage: (params) => axiosClient.get("/admin/users/page", { params }),
 };
 
 export const adminStatisticalApi = {
@@ -87,6 +89,8 @@ export const adminStatisticalApi = {
 export const adminImportReceiptsApi = {
   getAll: (params) => axiosClient.get("/admin/import-receipts", { params }),
   getSuppliers: () => axiosClient.get("/admin/import-receipts/suppliers"),
+  // Một trang phiếu nhập + số phiếu từng trạng thái: { tab, keyword, page, page_size }
+  getPage: (params) => axiosClient.get("/admin/import-receipts/page", { params }),
   create: (data) => axiosClient.post("/admin/import-receipts", data),
   updateStatus: (id, status) => axiosClient.patch(`/admin/import-receipts/${id}/status`, { status }),
   // Phiếu nhập kho PDF (trả về Blob)

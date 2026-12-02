@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from sqlalchemy.orm import Session
 from app.api.deps import get_db, get_current_admin
@@ -16,7 +16,7 @@ from app.schemas.admin.import_receipt import (
     ImportDetailOut,
     ImportExcelPreviewOut,
 )
-from app.schemas.common import ResponseBase
+from app.schemas.common import PageOut, ResponseBase
 
 router = APIRouter()
 
@@ -65,7 +65,19 @@ def list_receipts(
     receipts = AdminImportReceiptService.get_all(db, status=status)
     return ResponseBase(data=[_to_receipt_out(r) for r in receipts])
 
-# Hai route Excel phải khai báo trước "/{import_id}" để không bị bắt nhầm thành mã phiếu
+@router.get("/page", response_model=ResponseBase[PageOut[ImportReceiptOut]], summary="Danh sách phiếu nhập phân trang (tab trạng thái, tìm kiếm)")
+def page_receipts(
+    tab: Literal["all", "Pending", "Completed", "Cancelled"] = Query("all"),
+    keyword: Optional[str] = Query(None, max_length=100, description="Mã phiếu, tên hoặc mã nhà cung cấp"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    items, meta = AdminImportReceiptService.page(db, tab, keyword, page, page_size)
+    return ResponseBase(data=PageOut[ImportReceiptOut](items=[_to_receipt_out(r) for r in items], **meta))
+
+# Route "/page" và hai route Excel phải khai báo trước "/{import_id}" để không bị bắt nhầm thành mã phiếu
 @router.get("/excel/template", summary="Tải file Excel mẫu để nhập phiếu hàng loạt")
 def download_excel_template(
     db: Session = Depends(get_db),

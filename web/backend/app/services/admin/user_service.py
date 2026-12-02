@@ -1,13 +1,16 @@
 from typing import List, Optional, Tuple
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from app.core.exceptions import BadRequestError, NotFoundError
 from app.core.security import get_password_hash
 from thesweets_common.models.user import User, Customer
 from app.schemas.admin.user import AdminUserCreateIn, AdminUserUpdateIn
+from app.services.pagination import fold_d, like_pattern, page_window
 from app.services.realtime_service import RealtimeService
 
 DEFAULT_LOCK_REASON = "Khóa bởi Quản trị viên"
+ROLES = ("admin", "staff", "customer")
 
 class AdminUserService:
     @staticmethod
@@ -29,6 +32,34 @@ class AdminUserService:
         if role and role != "all":
             query = query.filter(User.role == role)
         return query.order_by(User.created_at.desc()).all()
+
+    @staticmethod
+    def page(db: Session, role: str, keyword: Optional[str], page: int, page_size: int) -> Tuple[List[User], dict]:
+        """
+        Một trang tài khoản + số tài khoản từng tab vai trò, tính ở CSDL (không tải toàn bộ tài khoản lên trình duyệt).
+        Tìm theo SĐT, email, họ tên (không dấu cũng được).
+        """
+        where = []
+        if keyword and keyword.strip():
+            pattern = like_pattern(keyword)
+            full_name = func.concat(func.coalesce(Customer.first_name, ""), " ", func.coalesce(Customer.last_name, ""))
+            where.append(or_(
+                User.phone.like(pattern, escape="\\"),
+                User.email.like(pattern, escape="\\"),
+                User.customer.has(fold_d(full_name).like(pattern, escape="\\")),
+            ))
+
+        # Số tài khoản từng vai trò: SELECT role, COUNT(*) ... GROUP BY role
+        by_role = dict(db.query(User.role, func.count(User.phone)).filter(*where).group_by(User.role).all())
+        counts = {"all": sum(by_role.values()), **{r: by_role.get(r, 0) for r in ROLES}}
+
+        query = db.query(User).options(selectinload(User.customer)).filter(*where)
+        if role != "all":
+            query = query.filter(User.role == role)
+        total = counts.get(role, 0)
+        page, total_pages, offset = page_window(total, page, page_size)
+        items = query.order_by(User.created_at.desc(), User.phone).offset(offset).limit(page_size).all()
+        return items, {"total": total, "page": page, "page_size": page_size, "total_pages": total_pages, "counts": counts}
 
     @staticmethod
     def create_user(db: Session, data: AdminUserCreateIn) -> User:

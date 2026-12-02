@@ -1,4 +1,4 @@
-from typing import Generic, TypeVar, Optional, List, Any
+from typing import Generic, TypeVar, Optional, List, Any, Dict
 from pydantic import BaseModel, Field
 
 T = TypeVar("T")
@@ -24,3 +24,12 @@ class ExcelRowError(BaseModel):
     row: int = Field(..., description="Số dòng trên Excel")
     column: Optional[str] = Field(None, description="Tên cột bị lỗi")
     message: str
+
+class PageOut(BaseModel, Generic[T]):
+    """Một trang dữ liệu phân trang ở máy chủ + số dòng từng tab (dùng cho các bảng quản trị)"""
+    items: List[T]
+    total: int                      # Số dòng của tab đang chọn
+    page: int
+    page_size: int
+    total_pages: int
+    counts: Dict[str, int] = {}     # Số dòng từng tab: {"all": ..., "<tab>": ...}

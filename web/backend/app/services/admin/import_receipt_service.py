@@ -1,7 +1,8 @@
 import re
 from decimal import Decimal
-from typing import List, Optional
-from sqlalchemy.orm import Session, joinedload
+from typing import List, Optional, Tuple
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session, joinedload, selectinload
 from app.core.exceptions import BadRequestError, NotFoundError
 from thesweets_common.models.import_receipt import Supplier, ImportReceipt, ImportReceiptDetail
 from thesweets_common.models.product import ProductSize
@@ -10,6 +11,9 @@ from app.schemas.common import ExcelRowError
 from app.services.excel_import import IMPORT_RECEIPT_TEMPLATE, finalize_errors, read_template
 from app.services.admin.product_service import AdminProductService
 from app.services.realtime_service import RealtimeService
+from app.services.pagination import fold_d, like_pattern, page_window
+
+RECEIPT_STATUSES = ("Pending", "Completed", "Cancelled")
 
 class AdminImportReceiptService:
     @staticmethod
@@ -22,6 +26,42 @@ class AdminImportReceiptService:
         if status and status != "all":
             query = query.filter(ImportReceipt.status == status)
         return query.order_by(ImportReceipt.import_id.desc()).all()
+
+    @staticmethod
+    def page(db: Session, tab: str, keyword: Optional[str], page: int, page_size: int) -> Tuple[List[ImportReceipt], dict]:
+        """
+        Một trang phiếu nhập + số phiếu từng tab trạng thái, tính ở CSDL.
+        Tìm theo mã phiếu, tên / mã nhà cung cấp (không dấu cũng được).
+        """
+        where = []
+        if keyword and keyword.strip():
+            pattern = like_pattern(keyword)
+            where.append(or_(
+                ImportReceipt.import_code.like(pattern, escape="\\"),
+                ImportReceipt.supplier.has(or_(
+                    fold_d(Supplier.supplier_name).like(pattern, escape="\\"),
+                    Supplier.supplier_code.like(pattern, escape="\\"),
+                )),
+            ))
+
+        # Số phiếu từng trạng thái: SELECT status, COUNT(*) ... GROUP BY status
+        by_status = dict(
+            db.query(ImportReceipt.status, func.count(ImportReceipt.import_id)).filter(*where).group_by(ImportReceipt.status).all()
+        )
+        counts = {"all": sum(by_status.values()), **{s: by_status.get(s, 0) for s in RECEIPT_STATUSES}}
+
+        # Nạp sẵn nhà cung cấp & chi tiết (bánh, kích cỡ) cho cả trang trong vài câu truy vấn thay vì từng phiếu một
+        query = db.query(ImportReceipt).options(
+            joinedload(ImportReceipt.supplier),
+            selectinload(ImportReceipt.details).joinedload(ImportReceiptDetail.product),
+            selectinload(ImportReceipt.details).joinedload(ImportReceiptDetail.size),
+        ).filter(*where)
+        if tab != "all":
+            query = query.filter(ImportReceipt.status == tab)
+        total = counts.get(tab, 0)
+        page, total_pages, offset = page_window(total, page, page_size)
+        items = query.order_by(ImportReceipt.import_id.desc()).offset(offset).limit(page_size).all()
+        return items, {"total": total, "page": page, "page_size": page_size, "total_pages": total_pages, "counts": counts}
 
     @staticmethod
     def get_by_id(db: Session, import_id: int) -> ImportReceipt:

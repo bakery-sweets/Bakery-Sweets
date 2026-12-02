@@ -1,10 +1,10 @@
-from typing import List, Optional
+from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 from app.api.deps import get_db, get_current_admin
 from thesweets_common.models.user import User
 from app.schemas.admin.user import AdminUserItemOut, AdminUserCreateIn, AdminUserUpdateIn, UserStatusUpdateIn
-from app.schemas.common import ResponseBase
+from app.schemas.common import PageOut, ResponseBase
 from app.services.admin.user_service import AdminUserService
 
 router = APIRouter()
@@ -29,6 +29,18 @@ def list_users(
 ):
     users = AdminUserService.list_users(db, role)
     return ResponseBase(data=[to_item_out(u) for u in users])
+
+@router.get("/page", response_model=ResponseBase[PageOut[AdminUserItemOut]], summary="Danh sách tài khoản phân trang (tab vai trò, tìm kiếm)")
+def page_users(
+    role: Literal["all", "admin", "staff", "customer"] = Query("all"),
+    keyword: Optional[str] = Query(None, max_length=100, description="SĐT, email hoặc họ tên"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    items, meta = AdminUserService.page(db, role, keyword, page, page_size)
+    return ResponseBase(data=PageOut[AdminUserItemOut](items=[to_item_out(u) for u in items], **meta))
 
 @router.post("", response_model=ResponseBase[AdminUserItemOut], status_code=status.HTTP_201_CREATED, summary="Cấp tài khoản mới")
 def create_user(

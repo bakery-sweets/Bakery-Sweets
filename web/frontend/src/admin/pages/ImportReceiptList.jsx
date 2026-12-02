@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import AdminHeader from "../components/AdminHeader";
 import { ExcelImportButtons, ExcelErrorTable } from "../components/ExcelImport";
+import { ListPagination, PageSizeSelector } from "../components/ListPagination";
+import useServerList from "../hooks/useServerList";
 import { adminImportReceiptsApi, adminProductsApi } from "../../api/admin";
 import { formatVND, formatDateTime, apiErrorMessage, IMPORT_STATUS } from "../../utils/format";
 import popup from "../../utils/popup";
@@ -8,8 +11,6 @@ import usePopupStore from "../../store/popupStore";
 import { saveBlob, downloadErrorMessage } from "../../utils/download";
 import "./OrderList.css";
 import "./AdminModal.css";
-
-const PAGE_SIZE = 10;
 
 const TABS = [
   { key: "all", label: "Tất Cả" },
@@ -20,9 +21,6 @@ const TABS = [
 
 const labelStyle = { display: "block", fontSize: "13px", fontWeight: "600", color: "#334155", marginBottom: "6px" };
 const inputStyle = { width: "100%", padding: "10px 12px", border: "1px solid #cbd5e1", borderRadius: "8px", fontSize: "13.5px", boxSizing: "border-box", background: "#fff", fontFamily: "inherit" };
-
-// Bỏ dấu để tìm kiếm tiếng Việt không phân biệt dấu
-const normalize = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 
 // Giá trị cho input datetime-local theo giờ địa phương
 const nowLocalInput = () => {
@@ -44,15 +42,15 @@ const excelToLine = (l) => ({
 const emptyForm = () => ({ supplier_id: "", import_date: nowLocalInput(), notes: "", lines: [emptyLine()] });
 
 export default function ImportReceiptList() {
-  const [receipts, setReceipts] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [metaLoading, setMetaLoading] = useState(true);
+  const [metaError, setMetaError] = useState("");
   const [activeTab, setActiveTab] = useState("all");
   const [search, setSearch] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
   const [selected, setSelected] = useState(null);
+  // Chuyển phiếu bằng phím ↑/↓ sang trang khác: sau khi tải trang mới thì mở phiếu đầu ("first") / cuối ("last")
+  const pendingSelect = useRef(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [form, setForm] = useState(null);
@@ -60,38 +58,54 @@ export default function ImportReceiptList() {
   // Kết quả đọc file Excel có lỗi: { fileName, lines, errors }
   const [excelResult, setExcelResult] = useState(null);
 
-  const loadData = useCallback(async () => {
+  // Phiếu nhập: phân trang ở máy chủ, mỗi lần chỉ tải trang đang xem (mặc định 10 phiếu)
+  const list = useServerList(adminImportReceiptsApi.getPage, {
+    query: { tab: activeTab },
+    keyword: search,
+    errorText: "Không tải được danh sách phiếu nhập",
+    onLoaded: (items) => {
+      const pick = pendingSelect.current;
+      pendingSelect.current = null;
+      const target = pick === "first" ? items[0] : pick === "last" ? items[items.length - 1] : null;
+      // Đồng bộ phiếu đang mở với dữ liệu mới (VD: vừa xác nhận nhập kho)
+      setSelected((prev) => target || (prev && items.find((r) => r.import_id === prev.import_id)) || prev);
+    },
+  });
+  const pageItems = list.items;
+  const page = list.page;
+  const totalPages = list.totalPages;
+  const countFor = (key) => list.counts[key] ?? 0;
+  const loading = list.loading || metaLoading;
+  const error = list.error || metaError;
+
+  // Nhà cung cấp & bánh cho form tạo phiếu (tải riêng, không phụ thuộc trang đang xem)
+  const loadMeta = useCallback(async () => {
     try {
-      const [rec, sup, prod] = await Promise.all([
-        adminImportReceiptsApi.getAll(),
-        adminImportReceiptsApi.getSuppliers(),
-        adminProductsApi.getAll(),
-      ]);
-      setReceipts(rec.data);
+      const [sup, prod] = await Promise.all([adminImportReceiptsApi.getSuppliers(), adminProductsApi.getAll()]);
       setSuppliers(sup.data);
       setProducts(prod.data);
-      setError("");
+      setMetaError("");
     } catch (err) {
-      setError(apiErrorMessage(err, "Không tải được danh sách phiếu nhập"));
+      setMetaError(apiErrorMessage(err, "Không tải được danh sách nhà cung cấp / bánh"));
     } finally {
-      setLoading(false);
+      setMetaLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadMeta();
+  }, [loadMeta]);
 
-  const query = normalize(search.trim().replace(/^#/, ""));
-  const searched = query
-    ? receipts.filter((r) => normalize(`${r.import_code} ${r.supplier_name} ${r.supplier_code}`).includes(query))
-    : receipts;
-  const countFor = (key) => (key === "all" ? searched.length : searched.filter((r) => r.status === key).length);
-  const filtered = activeTab === "all" ? searched : searched.filter((r) => r.status === activeTab);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const page = Math.min(currentPage, totalPages);
-  const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // Mở form tạo phiếu khi đi từ nút "Tạo Phiếu Nhập Hàng" ở trang Tổng quan (/admin/imports?create=true),
+  // đợi tải xong nhà cung cấp & bánh rồi xóa param khỏi URL để tải lại trang không bị mở lại
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!metaLoading && searchParams.get("create") === "true") {
+      setForm(emptyForm());
+      navigate("/admin/imports", { replace: true });
+    }
+  }, [metaLoading, searchParams, navigate]);
 
   // Bánh còn kinh doanh và đã có ít nhất một kích cỡ (tồn kho nằm ở từng kích cỡ)
   const importableProducts = products.filter((p) => p.status !== "Discontinued" && p.sizes.length > 0);
@@ -116,7 +130,7 @@ export default function ImportReceiptList() {
       const res = await adminImportReceiptsApi.updateStatus(selected.import_id, nextStatus);
       popup.success(res.message);
       setSelected(res.data);
-      await loadData();
+      list.reload();
     } catch (err) {
       popup.error(apiErrorMessage(err, "Không thể cập nhật phiếu nhập"));
     } finally {
@@ -160,7 +174,7 @@ export default function ImportReceiptList() {
       });
       popup.success(`${res.message} (#${res.data.import_code})`);
       setForm(null);
-      await loadData();
+      list.reload();
     } catch (err) {
       popup.error(apiErrorMessage(err, "Không thể tạo phiếu nhập"));
     } finally {
@@ -180,7 +194,7 @@ export default function ImportReceiptList() {
     try {
       const res = await adminImportReceiptsApi.previewExcel(file);
       // Tải lại danh sách bánh để form chọn được cả bánh / kích cỡ mới thêm sau khi mở trang
-      await loadData();
+      await loadMeta();
       const { lines, errors } = res.data;
       if (errors.length > 0) setExcelResult({ fileName: file.name, lines, errors });
       else fillFormFromExcel(lines, file.name);
@@ -206,17 +220,25 @@ export default function ImportReceiptList() {
 
   const selectedStatus = selected ? IMPORT_STATUS[selected.status] || {} : {};
   const selectedId = selected?.import_id;
-  const selectedIndex = selected ? filtered.findIndex((r) => r.import_id === selectedId) : -1;
+  const selectedIndex = selected ? pageItems.findIndex((r) => r.import_id === selectedId) : -1;
+  // Vị trí của phiếu đang mở trong toàn bộ danh sách (mọi trang)
+  const selectedPosition = selectedIndex >= 0 ? list.pageStart + selectedIndex : -1;
 
   const openReceipt = (r) => setSelected(r);
   const closePanel = () => setSelected(null);
 
-  // Chuyển sang phiếu trước/sau trong danh sách đang lọc, tự lật trang nếu phiếu nằm ở trang khác
+  // Chuyển sang phiếu trước/sau, tự lật trang (tải trang mới từ máy chủ) nếu hết trang
   const goToSibling = (step) => {
-    const target = filtered[selectedIndex + step];
-    if (selectedIndex < 0 || !target) return;
-    openReceipt(target);
-    setCurrentPage(Math.floor((selectedIndex + step) / PAGE_SIZE) + 1);
+    if (selectedIndex < 0) return;
+    const target = pageItems[selectedIndex + step];
+    if (target) return openReceipt(target);
+    if (step > 0 && page < totalPages) {
+      pendingSelect.current = "first";
+      list.setPage(page + 1);
+    } else if (step < 0 && page > 1) {
+      pendingSelect.current = "last";
+      list.setPage(page - 1);
+    }
   };
 
   // Không truyền deps để handler luôn đọc danh sách mới nhất
@@ -275,7 +297,7 @@ export default function ImportReceiptList() {
           {TABS.map((t) => (
             <button
               key={t.key}
-              onClick={() => { setActiveTab(t.key); setCurrentPage(1); }}
+              onClick={() => setActiveTab(t.key)}
               className={`tab-pill-btn ${activeTab === t.key ? "active" : ""}`}
             >
               {t.label} ({countFor(t.key)})
@@ -292,16 +314,17 @@ export default function ImportReceiptList() {
                 type="text"
                 placeholder="Tìm mã phiếu, nhà cung cấp..."
                 value={search}
-                onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
+                onChange={(e) => setSearch(e.target.value)}
                 style={{ border: "none", background: "transparent", outline: "none", fontSize: "13px", width: "100%", color: "#1e293b", fontFamily: "inherit" }}
               />
             </div>
 
-            <div style={{ fontSize: "13px", color: "#8c9ba5", fontWeight: "600", display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+            <div style={{ fontSize: "13px", color: "#8c9ba5", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+              <PageSizeSelector value={list.pageSize} onChange={list.setPageSize} unit="phiếu" />
               <span>
-                Hiển thị <span style={{ color: "#1e293b", fontWeight: "800" }}>{filtered.length}</span> phiếu nhập
+                Tổng <span style={{ color: "#1e293b", fontWeight: "800" }}>{list.total}</span> phiếu nhập
               </span>
-              {filtered.length > 0 && (
+              {list.total > 0 && (
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontWeight: "500" }}>
                   · <ion-icon name="open-outline" style={{ fontSize: "14px" }}></ion-icon> Bấm vào phiếu để xem chi tiết bên cạnh
                 </span>
@@ -314,7 +337,7 @@ export default function ImportReceiptList() {
           )}
 
           <div className="admin-table-clean-wrapper">
-            <table className="admin-table-clean">
+            <table className={`admin-table-clean ${list.refreshing ? "is-refreshing" : ""}`} aria-busy={loading || list.refreshing}>
               <thead>
                 <tr>
                   <th>MÃ PHIẾU</th>
@@ -330,7 +353,7 @@ export default function ImportReceiptList() {
                 {pageItems.length === 0 && (
                   <tr>
                     <td colSpan="7" style={{ textAlign: "center", color: "#8c9ba5" }}>
-                      {loading ? "Đang tải..." : "Không có phiếu nhập nào."}
+                      {loading ? "Đang tải..." : search.trim() ? `Không có phiếu nhập nào khớp "${search.trim()}".` : "Không có phiếu nhập nào."}
                     </td>
                   </tr>
                 )}
@@ -381,39 +404,15 @@ export default function ImportReceiptList() {
             </table>
           </div>
 
-          {/* Pagination */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "24px", paddingTop: "16px", borderTop: "1px solid #f8f9fa", flexWrap: "wrap", gap: "12px" }}>
-            <span style={{ fontSize: "12.5px", color: "#8c9ba5" }}>
-              Hiển thị {filtered.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1} - {(page - 1) * PAGE_SIZE + pageItems.length} trên {filtered.length} phiếu
-            </span>
-            <div style={{ display: "flex", gap: "6px" }}>
-              <button
-                className="tab-pill-btn"
-                disabled={page === 1}
-                onClick={() => setCurrentPage(Math.max(page - 1, 1))}
-                style={{ opacity: page === 1 ? 0.5 : 1 }}
-              >
-                &larr; Trước
-              </button>
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
-                <button
-                  key={num}
-                  className={`tab-pill-btn ${page === num ? "active" : ""}`}
-                  onClick={() => setCurrentPage(num)}
-                >
-                  {num}
-                </button>
-              ))}
-              <button
-                className="tab-pill-btn"
-                disabled={page === totalPages}
-                onClick={() => setCurrentPage(Math.min(page + 1, totalPages))}
-                style={{ opacity: page === totalPages ? 0.5 : 1 }}
-              >
-                Sau &rarr;
-              </button>
-            </div>
-          </div>
+          <ListPagination
+            page={page}
+            totalPages={totalPages}
+            total={list.total}
+            pageStart={list.pageStart}
+            count={pageItems.length}
+            unit="phiếu"
+            onPage={list.setPage}
+          />
         </div>
 
         {/* Modal Tạo Phiếu Nhập */}
@@ -633,15 +632,15 @@ export default function ImportReceiptList() {
                 <span className="order-panel-subtitle">Ngày nhập {formatDateTime(selected.import_date)}</span>
               </div>
               <div className="order-panel-nav">
-                {selectedIndex >= 0 && (
+                {selectedPosition >= 0 && (
                   <span className="order-panel-position">
-                    {selectedIndex + 1}/{filtered.length}
+                    {selectedPosition + 1}/{list.total}
                   </span>
                 )}
                 <button
                   type="button"
                   className="order-icon-btn"
-                  disabled={selectedIndex <= 0}
+                  disabled={selectedPosition <= 0}
                   onClick={() => goToSibling(-1)}
                   title="Phiếu trước (phím ↑)"
                   aria-label="Phiếu trước"
@@ -651,7 +650,7 @@ export default function ImportReceiptList() {
                 <button
                   type="button"
                   className="order-icon-btn"
-                  disabled={selectedIndex < 0 || selectedIndex >= filtered.length - 1}
+                  disabled={selectedPosition < 0 || selectedPosition >= list.total - 1}
                   onClick={() => goToSibling(1)}
                   title="Phiếu sau (phím ↓)"
                   aria-label="Phiếu sau"

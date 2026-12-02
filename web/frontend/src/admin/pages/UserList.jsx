@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import AdminHeader from "../components/AdminHeader";
+import { ListPagination, PageSizeSelector } from "../components/ListPagination";
+import useServerList from "../hooks/useServerList";
 import { adminUsersApi } from "../../api/admin";
 import useAdminAuthStore from "../../store/adminAuthStore";
 import { formatDate, apiErrorMessage } from "../../utils/format";
@@ -119,9 +121,6 @@ export default function UserList() {
   const [showModal, setShowModal] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
   const [newUser, setNewUser] = useState(EMPTY_NEW_USER);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -141,21 +140,16 @@ export default function UserList() {
   const isSelf = (u) => u?.phone === currentAdmin?.phone;
   const isEditingSelf = isSelf(editUser);
 
-  const loadUsers = useCallback(async () => {
-    try {
-      const res = await adminUsersApi.getAll();
-      setUsers(res.data);
-      setError("");
-    } catch (err) {
-      setError(apiErrorMessage(err, "Không tải được danh sách tài khoản"));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadUsers();
-  }, [loadUsers]);
+  // Tài khoản: phân trang ở máy chủ, mỗi lần chỉ tải trang đang xem (mặc định 10 tài khoản)
+  const list = useServerList(adminUsersApi.getPage, {
+    query: { role: roleFilter },
+    keyword: searchTerm,
+    errorText: "Không tải được danh sách tài khoản",
+  });
+  const users = list.items;
+  const { loading, error } = list;
+  // Sau khi thêm / sửa / khóa / mở khóa: tải lại trang đang xem (số tài khoản từng vai trò cũng đổi)
+  const loadUsers = async () => list.reload();
 
   const openLockModal = (u) => {
     setLockTarget(u);
@@ -326,15 +320,9 @@ export default function UserList() {
     }
   };
 
-  const filtered = users.filter((u) => {
-    const keyword = searchTerm.toLowerCase();
-    const matchSearch =
-      u.phone.includes(keyword) ||
-      u.email.toLowerCase().includes(keyword) ||
-      fullName(u).toLowerCase().includes(keyword);
-    const matchRole = roleFilter === "all" || u.role === roleFilter;
-    return matchSearch && matchRole;
-  });
+  // Máy chủ đã lọc theo vai trò & từ khóa, đếm sẵn số tài khoản từng vai trò
+  const filtered = users;
+  const countFor = (key) => list.counts[key] ?? 0;
 
   return (
     <>
@@ -359,10 +347,10 @@ export default function UserList() {
         {/* Role Filters */}
         <div className="admin-filter-tabs">
           {[
-            { key: "all", label: "Tất Cả", count: users.length },
-            { key: "admin", label: "Quản Trị (Admin)", count: users.filter(u => u.role === "admin").length },
-            { key: "staff", label: "Nhân Viên (Staff)", count: users.filter(u => u.role === "staff").length },
-            { key: "customer", label: "Khách Hàng (Customer)", count: users.filter(u => u.role === "customer").length },
+            { key: "all", label: "Tất Cả", count: countFor("all") },
+            { key: "admin", label: "Quản Trị (Admin)", count: countFor("admin") },
+            { key: "staff", label: "Nhân Viên (Staff)", count: countFor("staff") },
+            { key: "customer", label: "Khách Hàng (Customer)", count: countFor("customer") },
           ].map((r) => (
             <button
               key={r.key}
@@ -388,13 +376,16 @@ export default function UserList() {
               />
             </div>
 
-            <div style={{ fontSize: "13px", color: "#8c9ba5", fontWeight: "600" }}>
-              Hiển thị <span style={{ color: "#1e293b", fontWeight: "800" }}>{filtered.length}</span> tài khoản
+            <div style={{ fontSize: "13px", color: "#8c9ba5", fontWeight: "600", display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+              <PageSizeSelector value={list.pageSize} onChange={list.setPageSize} unit="tài khoản" />
+              <span>
+                Tổng <span style={{ color: "#1e293b", fontWeight: "800" }}>{list.total}</span> tài khoản
+              </span>
             </div>
           </div>
 
           <div className="admin-table-clean-wrapper">
-            <table className="admin-table-clean">
+            <table className={`admin-table-clean ${list.refreshing ? "is-refreshing" : ""}`} aria-busy={loading || list.refreshing}>
               <thead>
                 <tr>
                   <th>TÀI KHOẢN &amp; EMAIL</th>
@@ -409,7 +400,7 @@ export default function UserList() {
                 {filtered.length === 0 && (
                   <tr>
                     <td colSpan="6" style={{ textAlign: "center", color: "#8c9ba5" }}>
-                      {loading ? "Đang tải..." : error || "Không có tài khoản nào."}
+                      {loading ? "Đang tải..." : error || (searchTerm.trim() ? `Không có tài khoản nào khớp "${searchTerm.trim()}".` : "Không có tài khoản nào.")}
                     </td>
                   </tr>
                 )}
@@ -529,6 +520,16 @@ export default function UserList() {
               </tbody>
             </table>
           </div>
+
+          <ListPagination
+            page={list.page}
+            totalPages={list.totalPages}
+            total={list.total}
+            pageStart={list.pageStart}
+            count={filtered.length}
+            unit="tài khoản"
+            onPage={list.setPage}
+          />
         </div>
 
         {/* Modal Cấp Tài Khoản Mới */}
