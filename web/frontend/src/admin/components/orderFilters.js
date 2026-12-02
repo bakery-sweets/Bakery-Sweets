@@ -86,9 +86,9 @@ function costLabel(f) {
   return `Tổng tiền ${op} ${money(f.costValue)}`;
 }
 
-// Câu mô tả bộ lọc: "Đặt: Tháng này, Momo, Tổng tiền > 500.000đ"
+// Câu mô tả bộ lọc: "Đặt: Tháng này VÀ Tiền mặt hoặc Momo VÀ Tổng tiền lớn hơn 500.000đ"
 export function describeFilters(f) {
-  return activeChips(f).map((chip) => chip.label).join(", ");
+  return activeChips(f).map((chip) => chip.label).join(" VÀ ");
 }
 
 // Lỗi nhập liệu để hiện ngay trong ô chọn ("" là hợp lệ)
@@ -131,8 +131,8 @@ export function activeChips(f) {
   const chips = [];
   const date = dateLabel(f);
   if (date) chips.push({ key: "date", label: date, clear: { datePreset: "", dateFrom: "", dateTo: "" } });
-  if (f.methods.length) chips.push({ key: "methods", label: labelsOf(METHOD_OPTIONS, f.methods).join(" / "), clear: { methods: [] } });
-  if (f.payStatus.length) chips.push({ key: "payStatus", label: labelsOf(PAY_STATUS_OPTIONS, f.payStatus).join(" / "), clear: { payStatus: [] } });
+  if (f.methods.length) chips.push({ key: "methods", label: labelsOf(METHOD_OPTIONS, f.methods).join(" hoặc "), clear: { methods: [] } });
+  if (f.payStatus.length) chips.push({ key: "payStatus", label: labelsOf(PAY_STATUS_OPTIONS, f.payStatus).join(" hoặc "), clear: { payStatus: [] } });
   const code = f.code.trim().replace(/^#/, "");
   if (code) chips.push({ key: "code", label: `Mã đơn: ${code}`, clear: { code: "" } });
   if (f.product.trim()) chips.push({ key: "product", label: `Có bánh: ${f.product.trim()}`, clear: { product: "" } });

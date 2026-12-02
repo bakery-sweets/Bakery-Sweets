@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   COST_OPS,
   DATE_FIELDS,
@@ -22,6 +22,7 @@ const chip = { padding: "5px 12px", fontSize: "12.5px" };
 const input = { height: "34px", width: "100%", padding: "0 10px", border: "1px solid #e2e8f0", borderRadius: "8px", fontSize: "13px", fontFamily: "inherit", background: "#fff", boxSizing: "border-box", minWidth: 0 };
 const heading = { fontSize: "11.5px", fontWeight: "800", color: "#94a3b8", letterSpacing: "0.4px", textTransform: "uppercase", marginBottom: "10px" };
 const sub = { display: "block", fontSize: "12px", fontWeight: "600", color: "#64748b", margin: "0 0 6px" };
+const orHint = { fontSize: "11px", fontWeight: "700", color: "#d97706" };
 
 const toggleIn = (list, v) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
@@ -106,9 +107,9 @@ export default function AdvancedOrderFilter({ open, onClose, filters, onApply, r
 
             <section>
               <div style={heading}>Thanh toán</div>
-              <span style={sub}>Hình thức</span>
+              <span style={sub}>Hình thức <span style={orHint}>(chọn nhiều = HOẶC)</span></span>
               <Chips options={METHOD_OPTIONS} values={draft.methods} onChange={(methods) => set({ methods })} />
-              <span style={{ ...sub, marginTop: "12px" }}>Tình trạng</span>
+              <span style={{ ...sub, marginTop: "12px" }}>Tình trạng <span style={orHint}>(chọn nhiều = HOẶC)</span></span>
               <Chips options={PAY_STATUS_OPTIONS} values={draft.payStatus} onChange={(payStatus) => set({ payStatus })} />
             </section>
 
@@ -135,10 +136,13 @@ export default function AdvancedOrderFilter({ open, onClose, filters, onApply, r
           </div>
 
           <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "8px", marginTop: "16px", paddingTop: "14px", borderTop: "1px solid #eef0f3", flexWrap: "wrap" }}>
+            <span style={{ fontSize: "12px", color: "#64748b", marginRight: "auto" }}>
+              Giữa các mục: <b style={{ color: "#334155" }}>VÀ</b> · Chọn nhiều trong một mục: <b style={{ color: "#d97706" }}>HOẶC</b>
+            </span>
             {error ? (
-              <span style={{ fontSize: "12.5px", color: "#e11d48", fontWeight: "600", marginRight: "auto" }}>{error}</span>
+              <span style={{ fontSize: "12.5px", color: "#e11d48", fontWeight: "600" }}>{error}</span>
             ) : dirty ? (
-              <span style={{ fontSize: "12.5px", color: "#d97706", fontWeight: "600", marginRight: "auto" }}>Có thay đổi chưa áp dụng — bấm "Áp dụng" để lọc</span>
+              <span style={{ fontSize: "12.5px", color: "#d97706", fontWeight: "600" }}>Có thay đổi chưa áp dụng — bấm "Áp dụng" để lọc</span>
             ) : null}
             <button type="button" className="btn-pill-outline" onClick={() => setDraft(EMPTY_FILTERS)}>
               Bỏ chọn tất cả
@@ -154,13 +158,16 @@ export default function AdvancedOrderFilter({ open, onClose, filters, onApply, r
       {!open && applied.length > 0 && (
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "14px", fontSize: "12.5px", color: "#64748b" }}>
           <span style={{ fontWeight: "700" }}>Đang lọc:</span>
-          {applied.map((c) => (
-            <span key={c.key} className="badge-pill pink" style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", fontWeight: "700" }}>
-              {c.label}
-              <button type="button" aria-label={`Bỏ lọc ${c.label}`} onClick={() => onApply({ ...filters, ...c.clear })} style={{ border: "none", background: "none", padding: 0, cursor: "pointer", color: "inherit", display: "inline-flex" }}>
-                <ion-icon name="close-circle"></ion-icon>
-              </button>
-            </span>
+          {applied.map((c, i) => (
+            <Fragment key={c.key}>
+              {i > 0 && <span style={{ fontSize: "11px", fontWeight: "800", color: "#94a3b8" }}>VÀ</span>}
+              <span className="badge-pill pink" style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", fontWeight: "700" }}>
+                {c.label}
+                <button type="button" aria-label={`Bỏ lọc ${c.label}`} onClick={() => onApply({ ...filters, ...c.clear })} style={{ border: "none", background: "none", padding: 0, cursor: "pointer", color: "inherit", display: "inline-flex" }}>
+                  <ion-icon name="close-circle"></ion-icon>
+                </button>
+              </span>
+            </Fragment>
           ))}
           {resultCount != null && <span>— <strong style={{ color: "#1e293b" }}>{resultCount}</strong> đơn khớp</span>}
           <button type="button" onClick={() => onApply(EMPTY_FILTERS)} style={{ border: "none", background: "none", color: "#db2777", fontWeight: "700", cursor: "pointer", fontSize: "12.5px", padding: 0 }}>

@@ -181,7 +181,11 @@ OrderSearchOp = Literal["=", "!=", "contains", "not_contains", "starts_with", ">
 
 class OrderSearchCondition(BaseModel):
     # Cách nối với điều kiện đứng trước (bỏ qua ở điều kiện đầu tiên). AND được ưu tiên trước OR như trong SQL
-    join: Literal["and", "or"] = "and"
+    join: Literal["and", "or"] = Field(
+        "and",
+        description='Nối với điều kiện đứng trước: "and" = VÀ (cùng nhánh), "or" = HOẶC (mở nhánh mới). '
+                    "VÀ tính trước HOẶC: A and B or C and D  =  (A VÀ B) HOẶC (C VÀ D)",
+    )
     field: OrderSearchField
     op: OrderSearchOp
     value: Union[str, List[str]]
