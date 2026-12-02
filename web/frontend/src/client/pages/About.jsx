@@ -3,27 +3,6 @@ import { Link } from "react-router-dom";
 import "./About.css";
 
 export default function About() {
-  const storeBranches = [
-    {
-      id: "branch-q5",
-      tag: "Chi Nhánh 01",
-      name: "Chi Nhánh 01 — Phường Chợ Lớn",
-      address: "273 An Dương Vương, phường Chợ Lớn, TP. Hồ Chí Minh",
-      hours: "08:00 AM – 10:00 PM (Thứ 2 – Chủ Nhật)",
-      hotline: "1900 009",
-      mapUrl: "https://maps.google.com/?q=273+An+Dương+Vương+Phường+2+Quận+5+TPHCM",
-    },
-    {
-      id: "branch-q3",
-      tag: "Chi Nhánh 02",
-      name: "Chi Nhánh 02 — Phường Xuân Hòa",
-      address: "105 Bà Huyện Thanh Quan, phường Xuân Hòa, TP. Hồ Chí Minh",
-      hours: "08:00 AM – 10:00 PM (Thứ 2 – Chủ Nhật)",
-      hotline: "1900 009",
-      mapUrl: "https://maps.google.com/?q=105+Bà+Huyện+Thanh+Quan+Phường+6+Quận+3+TPHCM",
-    },
-  ];
-
   const qualityPillars = [
     {
       icon: "restaurant-outline",

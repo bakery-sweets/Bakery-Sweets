@@ -33,6 +33,12 @@ if [ -n "$CURRENT" ] && [ "${SEED_AUTO_RESET:-true}" != "true" ] && [ "${SEED_FO
 fi
 
 echo "[seed] Nạp lại dữ liệu mẫu (tạo bảng -> dữ liệu mẫu -> dữ liệu bán hàng), mất khoảng 1 phút..."
+# Xóa mọi bảng cũ (kể cả bảng đã bị bỏ khỏi createTable.sql) để CSDL khớp đúng với repo
+OLD_TABLES=$($DB -N -e "SELECT GROUP_CONCAT(table_name) FROM information_schema.tables
+    WHERE table_schema = DATABASE() AND table_name <> '_seed_version'")
+if [ "$OLD_TABLES" != "NULL" ]; then
+    $DB -e "SET FOREIGN_KEY_CHECKS = 0; DROP TABLE IF EXISTS $OLD_TABLES; SET FOREIGN_KEY_CHECKS = 1"
+fi
 for f in $FILES; do
     echo "[seed]   $f"
     $DB < "$f"

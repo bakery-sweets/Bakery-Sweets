@@ -11,9 +11,3 @@ class AdminTokenResponse(BaseModel):
     role: str
     phone: str
     email: str
-
-class AdminProfileOut(BaseModel):
-    phone: str
-    email: str
-    role: str
-    status: str

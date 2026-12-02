@@ -2,8 +2,7 @@ from typing import List, Optional, Set
 from sqlalchemy import tuple_
 from sqlalchemy.orm import Session, joinedload
 from app.core.exceptions import BadRequestError, NotFoundError
-from thesweets_common.models.product import Product, ProductSize, Category
-from thesweets_common.models.order import Cart
+from thesweets_common.models.product import Product, ProductSize
 from app.schemas.admin.product import (
     ProductCreate,
     ProductUpdate,
@@ -85,17 +84,6 @@ class AdminProductService:
         db.refresh(product)
         RealtimeService.products_changed(product.product_id, "updated")
         return product
-
-    @staticmethod
-    def delete(db: Session, product_id: int) -> None:
-        # Xóa mềm: chuyển sang ngừng kinh doanh để giữ nguyên lịch sử đơn hàng (order_detail)
-        product = db.query(Product).filter(Product.product_id == product_id).first()
-        if not product:
-            raise NotFoundError("Không tìm thấy sản phẩm để xóa")
-        product.status = "Discontinued"
-        db.query(Cart).filter(Cart.product_id == product_id).delete()
-        db.commit()
-        RealtimeService.products_changed(product_id, "discontinued")
 
     # ===================== Biến thể bánh & cập nhật giá hàng loạt từ Excel =====================
 

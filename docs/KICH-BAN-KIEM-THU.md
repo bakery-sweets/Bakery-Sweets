@@ -65,8 +65,6 @@ Mỗi kịch bản có mã (VD `GST-03`), mức ưu tiên **[P1]** (chức năng
 - **AUTH-09 [P1]** Đăng ký với SĐT sai định dạng (`abc`, `123`) → "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0"; mật khẩu < 6 ký tự → "Mật khẩu phải có ít nhất 6 ký tự"; họ hoặc tên trống → "Vui lòng nhập đầy đủ họ và tên". Form web báo ngay trước khi gửi.
 - **AUTH-10 [P2] ⚠️** Checkbox "Ghi nhớ đăng nhập" không có tác dụng; link "Quên mật khẩu?" trỏ tới `#`.
 - **AUTH-11 [P2] ⚠️** Đăng xuất không vô hiệu token: dùng lại token cũ gọi `GET /api/client/auth/me` vẫn thành công tới khi hết hạn (24h).
-- **PROF-01 [P2]** `PUT /api/client/profile` đổi tên → web cập nhật ngay (sự kiện `profile_updated`); đổi email trùng người khác → "Email này đã được sử dụng bởi tài khoản khác".
-- **PROF-02 [P2]** `POST /api/client/profile/change-password`: mật khẩu cũ sai → "Mật khẩu cũ không chính xác"; mới = cũ → "Mật khẩu mới phải khác mật khẩu cũ"; mới < 6 ký tự → 422. Đổi xong đăng nhập bằng mật khẩu mới được.
 
 ## 2. Sản phẩm & trang khách
 

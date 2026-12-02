@@ -126,10 +126,6 @@ class TemplateSpec:
     def header(self, key: str) -> str:
         return next(c.header for c in self.columns if c.key == key)
 
-    @property
-    def input_columns(self) -> List[Column]:
-        return [c for c in self.columns if c.input]
-
 @dataclass
 class ParsedRow:
     row: int                    # Số dòng trên Excel để báo lỗi cho người dùng

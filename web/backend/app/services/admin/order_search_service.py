@@ -157,7 +157,6 @@ def build_where(conditions: List[OrderSearchCondition]):
 
 # ===================== Danh sách đơn phân trang (màn hình Quản lý đơn hàng) =====================
 
-FINISHED_STATUSES = ("Completed", "Cancelled")
 TIME_FIELDS = {"order_date", "pickup_time"}
 
 MAX_SEARCH_TERMS = 20

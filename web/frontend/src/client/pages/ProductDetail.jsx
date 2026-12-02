@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
-import useAuthStore from '../../store/authStore';
 import useCartStore from '../../store/cartStore';
 import { clientProductsApi } from '../../api/client';
 import { formatVND, imageUrl, apiErrorMessage } from '../../utils/format';
@@ -15,7 +14,6 @@ export default function ProductDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuthStore();
   const addToCart = useCartStore(state => state.addItem);
   const quantityInCart = useCartStore(state => state.quantityInCart);
   // Theo dõi giỏ để số lượng còn thêm được cập nhật ngay sau khi thêm

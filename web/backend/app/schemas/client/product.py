@@ -8,11 +8,6 @@ class ClientCategoryOut(BaseModel):
     category_name: str
     description: Optional[str] = None
 
-class ClientSizeOut(BaseModel):
-    size_id: int
-    size_name: str
-    extra_price: Decimal = Decimal("0.00")
-
 class ClientProductSizeOut(BaseModel):
     id: int
     size_id: int

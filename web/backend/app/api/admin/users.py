@@ -1,4 +1,4 @@
-from typing import List, Literal, Optional
+from typing import Literal, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 from app.api.deps import get_db, get_current_admin
@@ -20,15 +20,6 @@ def to_item_out(u: User) -> AdminUserItemOut:
         last_name=u.customer.last_name if u.customer else None,
         created_at=u.created_at,
     )
-
-@router.get("", response_model=ResponseBase[List[AdminUserItemOut]], summary="Danh sách tài khoản")
-def list_users(
-    role: Optional[str] = Query(None),
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
-):
-    users = AdminUserService.list_users(db, role)
-    return ResponseBase(data=[to_item_out(u) for u in users])
 
 @router.get("/page", response_model=ResponseBase[PageOut[AdminUserItemOut]], summary="Danh sách tài khoản phân trang (tab vai trò, tìm kiếm)")
 def page_users(

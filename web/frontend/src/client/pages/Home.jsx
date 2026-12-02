@@ -2,14 +2,13 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { clientProductsApi } from '../../api/client';
 import ProductCard from '../components/ProductCard';
-import { imageUrl, apiErrorMessage } from '../../utils/format';
+import { apiErrorMessage } from '../../utils/format';
 import { useRealtimeVersion } from '../../realtime/useRealtime';
 import { useListReturn, useScrollToReturnAnchor } from '../hooks/useListReturn';
 import './Home.css';
 
 const BANNERS = ['/assets/Img/banner1.jpg', '/assets/Img/banner2.jpg'];
 
-const NEW_PRODUCTS_COUNT = 5;
 
 const ORDER_STEPS = [
   {

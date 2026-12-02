@@ -16,10 +16,6 @@ def list_products(
 ):
     return ResponseBase(data=ClientProductService.list_products(db, category_name=category, search=search))
 
-@router.get("/deals", response_model=ResponseBase[List[ClientProductOut]], summary="Bánh đang khuyến mãi")
-def list_deals(db: Session = Depends(get_db)):
-    return ResponseBase(data=ClientProductService.list_deals(db))
-
 @router.get("/categories", response_model=ResponseBase[List[ClientCategoryOut]], summary="Lấy danh mục bánh")
 def list_categories(db: Session = Depends(get_db)):
     cats = ClientProductService.get_categories(db)

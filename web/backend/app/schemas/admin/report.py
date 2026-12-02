@@ -103,6 +103,7 @@ class QuarterProductRowOut(BaseModel):
 class TopProductsByQuarterOut(BaseModel):
     year: int
     limit: int
-    rows: List[QuarterProductRowOut]   # Giảm dần theo tổng tiền cả năm
+    quarter: Optional[int] = None      # Quý dùng để xếp hạng; None = cả năm
+    rows: List[QuarterProductRowOut]   # Giảm dần theo tiền bán của quý đang xếp hạng (hoặc cả năm)
     quarter_totals: List[Decimal]      # Tổng từng quý của các sản phẩm trong top
     total: Decimal

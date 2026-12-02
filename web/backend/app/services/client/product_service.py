@@ -73,13 +73,6 @@ class ClientProductService:
         return ClientProductService.to_product_outs(db, products)
 
     @staticmethod
-    def list_deals(db: Session) -> List[ClientProductOut]:
-        outs = [o for o in ClientProductService.to_product_outs(db, ClientProductService.get_products(db)) if o.max_discount_percentage]
-        # Mức giảm cao hơn lên trước
-        outs.sort(key=lambda o: -(o.max_discount_percentage or 0))
-        return outs
-
-    @staticmethod
     def list_best_sellers(db: Session, limit: int = 4) -> List[ClientProductOut]:
         return ClientProductService.to_product_outs(db, ClientProductService.get_best_sellers(db, limit=limit))
 

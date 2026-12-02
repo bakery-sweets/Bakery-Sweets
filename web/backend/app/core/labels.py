@@ -21,9 +21,3 @@ PAYMENT_STATUS_LABELS = {
     "Paid": "Đã thanh toán",
     "Refunded": "Đã hoàn tiền",
 }
-
-IMPORT_STATUS_LABELS = {
-    "Pending": "Chờ nhập kho",
-    "Completed": "Đã nhập kho",
-    "Cancelled": "Đã hủy",
-}

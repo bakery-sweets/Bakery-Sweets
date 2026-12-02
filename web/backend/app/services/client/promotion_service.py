@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from app.core.exceptions import BadRequestError, NotFoundError
-from thesweets_common.models.promotion import Promotion, InvoicePromotion, OrderPromotion, SingleUseVoucher, CustomerSavedVoucher
+from thesweets_common.models.promotion import Promotion, OrderPromotion, SingleUseVoucher, CustomerSavedVoucher
 from thesweets_common.models.order import Order
 from thesweets_common.models.user import User
 from app.schemas.client.promotion import PromotionOut, InvoicePromotionOut, ApplyPromotionResponse, SingleUseRuleOut, SavedVoucherOut

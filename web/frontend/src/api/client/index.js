@@ -4,7 +4,6 @@ export const clientAuthApi = {
   login: (credentials) => axiosClient.post("/client/auth/login", credentials),
   register: (userData) => axiosClient.post("/client/auth/register", userData),
   getProfile: () => axiosClient.get("/client/auth/me"),
-  updateProfile: (data) => axiosClient.put("/client/profile", data),
 };
 
 export const clientProductsApi = {
@@ -13,8 +12,6 @@ export const clientProductsApi = {
   getById: (id) => axiosClient.get(`/client/products/${id}`),
   getCategories: () => axiosClient.get("/client/products/categories"),
   getBestSellers: (limit = 4) => axiosClient.get("/client/products/best-sellers", { params: { limit } }),
-  // Bánh đang khuyến mãi (mức giảm cao hơn lên trước)
-  getDeals: () => axiosClient.get("/client/products/deals"),
 };
 
 export const clientCartApi = {
@@ -33,7 +30,6 @@ export const clientOrdersApi = {
   downloadGuestInvoice: (id, token) =>
     axiosClient.get(`/client/orders/guest/${id}/invoice`, { params: { token }, responseType: "blob" }),
   getMyOrders: () => axiosClient.get("/client/orders"),
-  getOrderById: (id) => axiosClient.get(`/client/orders/${id}`),
   cancelOrder: (id, data) => axiosClient.put(`/client/orders/${id}/cancel`, data),
   // Hóa đơn PDF của đơn hàng (trả về Blob)
   downloadInvoice: (id) => axiosClient.get(`/client/orders/${id}/invoice`, { responseType: "blob" }),

@@ -35,14 +35,3 @@ class DashboardOverviewOut(BaseModel):
     kitchen_stats: Optional[KitchenStockStats] = None
     upcoming: List[AdminOrderOut] = []      # 3 đơn đang xử lý sắp tới giờ hẹn lấy
     latest: List[AdminOrderOut] = []        # 5 đơn mới nhất trong năm
-
-class RevenueStatItem(BaseModel):
-    date: str
-    revenue: Decimal
-    order_count: int
-
-class TopProductItem(BaseModel):
-    product_id: int
-    product_name: str
-    total_sold: int
-    total_revenue: Decimal

@@ -84,15 +84,6 @@ def _to_order_out(o) -> AdminOrderOut:
         next_statuses=AdminOrderService.next_statuses(o),
     )
 
-@router.get("", response_model=ResponseBase[List[AdminOrderOut]], summary="Lấy danh sách đơn hàng")
-def list_orders(
-    status: Optional[str] = Query(None),
-    db: Session = Depends(get_db),
-    staff: User = Depends(get_current_staff),
-):
-    orders = AdminOrderService.get_all(db, status=status)
-    return ResponseBase(data=[_to_order_out(o) for o in orders])
-
 @router.post("/query", response_model=ResponseBase[AdminOrderPageOut], summary="Danh sách đơn hàng phân trang (tab, tìm nhanh, lọc nâng cao)")
 def query_orders(
     data: AdminOrderQueryIn,
@@ -149,15 +140,6 @@ def create_order(
 ):
     order = AdminOrderService.create_order(db, data, staff)
     return ResponseBase(message=f"Đã tạo đơn hàng #{order.order_code}", data=_to_order_out(order))
-
-@router.get("/{order_id}", response_model=ResponseBase[AdminOrderOut], summary="Xem chi tiết đơn hàng")
-def get_order(
-    order_id: int,
-    db: Session = Depends(get_db),
-    staff: User = Depends(get_current_staff),
-):
-    order = AdminOrderService.get_by_id(db, order_id)
-    return ResponseBase(data=_to_order_out(order))
 
 @router.patch("/{order_id}/status", response_model=ResponseBase[AdminOrderOut], summary="Cập nhật trạng thái đơn hàng")
 def update_order_status(

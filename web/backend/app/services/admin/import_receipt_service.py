@@ -21,13 +21,6 @@ class AdminImportReceiptService:
         return db.query(Supplier).order_by(Supplier.supplier_code).all()
 
     @staticmethod
-    def get_all(db: Session, status: Optional[str] = None) -> List[ImportReceipt]:
-        query = db.query(ImportReceipt)
-        if status and status != "all":
-            query = query.filter(ImportReceipt.status == status)
-        return query.order_by(ImportReceipt.import_id.desc()).all()
-
-    @staticmethod
     def page(db: Session, tab: str, keyword: Optional[str], page: int, page_size: int) -> Tuple[List[ImportReceipt], dict]:
         """
         Một trang phiếu nhập + số phiếu từng tab trạng thái, tính ở CSDL.

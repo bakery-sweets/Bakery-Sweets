@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import AdminHeader from "../components/AdminHeader";
 import VoucherTabs from "../components/VoucherTabs";
 import { adminPromotionsApi } from "../../api/admin";
-import { formatVND, formatDate, apiErrorMessage, PROMO_STATUS } from "../../utils/format";
+import { formatDate, apiErrorMessage, PROMO_STATUS } from "../../utils/format";
 import popup from "../../utils/popup";
 import "./OrderList.css";
 import "./AdminModal.css";

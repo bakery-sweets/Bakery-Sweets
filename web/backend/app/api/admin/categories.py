@@ -26,14 +26,6 @@ def list_categories(
 ):
     return ResponseBase(data=[to_out(c, n) for c, n in AdminCategoryService.list(db, search)])
 
-@router.get("/{category_id}", response_model=ResponseBase[CategoryOut], summary="Xem chi tiết danh mục")
-def get_category(
-    category_id: int,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
-):
-    return ResponseBase(data=to_out(*AdminCategoryService.get(db, category_id)))
-
 @router.post("", response_model=ResponseBase[CategoryOut], status_code=status.HTTP_201_CREATED, summary="Thêm danh mục")
 def create_category(
     data: CategoryIn,

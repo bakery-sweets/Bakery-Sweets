@@ -18,7 +18,6 @@ TRUNCATE TABLE product_sizes;
 TRUNCATE TABLE product;
 TRUNCATE TABLE size;
 TRUNCATE TABLE category;
-TRUNCATE TABLE notifications;
 TRUNCATE TABLE invoice_promotions;
 TRUNCATE TABLE promotions;
 TRUNCATE TABLE suppliers;
@@ -181,11 +180,6 @@ INSERT INTO order_status_logs (order_id, changed_by, old_status, new_status, not
 (2, 'Hệ thống', NULL, 'Pending', 'Khách thanh toán qua VNPay thành công', '2026-10-07 17:45:00'),
 (2, 'admin', 'Pending', 'Processing', 'Bắt đầu nướng mẻ bánh sừng bò mới', '2026-10-07 17:55:00'),
 (3, 'admin', 'Ready', 'Completed', 'Khách đã ghé quầy nhận bánh thành công', '2026-10-06 15:05:00');
-
--- 17. Thông báo gửi cho người dùng
-INSERT INTO notifications (phone, title, message, type, reference_id, is_read) VALUES
-('0912345678', 'Bánh của bạn đã sẵn sàng!', 'Đơn hàng #DH2026100101 đã hoàn thành và sẵn sàng tại quầy. Mời bạn ghé cửa hàng nhận bánh nhé!', 'order', 1, FALSE),
-('0987654321', 'Đang nướng bánh cho bạn', 'Đơn hàng #DH2026100102 đang được chuẩn bị. Chúng tôi sẽ thông báo ngay khi bánh ra lò.', 'order', 2, FALSE);
 
 -- Khuyến mãi theo sản phẩm (mốc thời gian tính theo lúc khởi tạo DB để dữ liệu mẫu luôn còn hiệu lực)
 INSERT INTO product_promotions (product_id, size_id, discount_percentage, start_date, end_date, status, note) VALUES

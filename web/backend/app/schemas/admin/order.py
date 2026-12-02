@@ -69,7 +69,6 @@ NOTES_MAX_LENGTH = 200
 #  - "phone":     khách gọi điện, nhân viên đặt hộ & đã chốt với khách -> vào thẳng "Processing", bắt buộc giờ hẹn
 #  - "immediate": khách mua tại quầy, lấy bánh ngay -> "Completed" + "Paid"
 #  - "preorder":  khách đặt tại quầy, hẹn giờ quay lại lấy -> "Pending"
-ORDER_TYPES = ("phone", "immediate", "preorder")
 PICKUP_REQUIRED_TYPES = ("phone", "preorder")
 # Phương thức cần khách có mặt để thu tiền: đơn qua điện thoại không thể đã thanh toán bằng các cách này
 IN_PERSON_PAYMENT_METHODS = ("COD", "Credit Card")

@@ -37,7 +37,7 @@ Tài liệu này giúp bạn **hiểu dự án từ trên xuống**: hệ thốn
 | Vai trò | Lưu ở đâu | Được làm gì |
 | :--- | :--- | :--- |
 | Khách vãng lai (chưa đăng nhập) | Không có token | Xem bánh, giỏ tạm trong trình duyệt, **đặt hàng không đăng nhập** |
-| Khách hàng (`customer`) | `users.role = 'customer'` | Thêm: giỏ hàng trên server, lịch sử đơn, hủy đơn, ví voucher, thông báo |
+| Khách hàng (`customer`) | `users.role = 'customer'` | Thêm: giỏ hàng trên server, lịch sử đơn, hủy đơn, ví voucher, nhận báo realtime khi đơn đổi trạng thái |
 | Nhân viên (`staff`) | `users.role = 'staff'` | **Chỉ** trang Quản lý đơn hàng (xử lý đơn, tạo đơn tại quầy) |
 | Quản trị (`admin`) | `users.role = 'admin'` | Toàn bộ trang quản trị |
 
@@ -188,7 +188,6 @@ single_use_vouchers (code 8 ký tự, status Unused/Used/Disabled, used_order_id
 customer_saved_vouchers (customer_id, voucher_id)  — ví voucher
 
 suppliers 1─n import_receipts 1─n import_receipt_details (product, size, quantity, import_price)
-notifications (phone → users, title, message, type, is_read)
 ```
 
 ### 6.2. Ý nghĩa các bảng chính
@@ -206,7 +205,6 @@ notifications (phone → users, title, message, type, is_read)
 | `single_use_vouchers` | **Mã dùng 1 lần** 8 ký tự sinh ngẫu nhiên, dùng xong thành `Used`; đơn bị hủy thì trả về `Unused` |
 | `product_promotions` | **Khuyến mãi theo sản phẩm** (VD bánh sắp hết hạn giảm 15%). Khách chỉ thấy mức giảm, lý do ghi ở `note` cho admin |
 | `import_receipts` + details | Phiếu nhập hàng. Status `Completed` mới cộng vào tồn kho |
-| `notifications` | Thông báo cho từng tài khoản (theo SĐT) |
 
 ### 6.3. Các trạng thái cần thuộc
 
@@ -300,8 +298,8 @@ Khi khách **đặt không đăng nhập** hoặc **nhân viên tạo đơn cho 
 
 ```text
 client/pages/Home.jsx, Products.jsx, ProductDetail.jsx
-  └▶ clientProductsApi.getAll / getById / getDeals / getBestSellers
-      └▶ api/client/products.py › list_products / get_product / list_deals / list_best_sellers
+  └▶ clientProductsApi.getAll / getById / getBestSellers
+      └▶ api/client/products.py › list_products / get_product / list_best_sellers
           ├▶ services/client/product_service.py › ClientProductService.get_products (chỉ lấy status = Available,
           │     lọc danh mục, tìm theo tên bằng ILIKE, joinedload size + category để tránh N+1 query)
           └▶ common/thesweets_common/pricing.py › PriceBook  ← tính giá sau khuyến mãi
@@ -430,8 +428,8 @@ Giao diện: `admin/pages/OrderList.jsx`. API: `src/api/admin/index.js › admin
       - thanh toán không phải COD → 400 "chưa xác nhận thanh toán"
       - COD → tự chuyển Paid, ghi chú "Đã thu tiền mặt"
 5. Ghi order_status_logs (changed_by = SĐT nhân viên)
-6. Tạo notifications cho khách: "Đơn hàng #DH...: Bánh đã sẵn sàng, mời bạn tới quầy nhận."
-7. commit → to_user(khách, "order_status_updated"), to_staff("order_updated"), (hủy) stock_changed
+6. commit → to_user(khách, "order_status_updated": "Đơn hàng #DH...: Bánh đã sẵn sàng, mời bạn tới quầy nhận."),
+   to_staff("order_updated"), (hủy) stock_changed
 ```
 
 Router trả thêm `next_statuses` (các trạng thái được phép chuyển tiếp) để giao diện chỉ hiện đúng nút.
@@ -455,7 +453,7 @@ Giao diện: `admin/components/CreateOrderModal.jsx`. Các API phụ:
 
 | Loại | Trạng thái khởi tạo | Ghi chú |
 | :--- | :--- | :--- |
-| `phone` — khách gọi điện | **Processing** (bỏ qua Pending vì đã chốt trong cuộc gọi) | Khách có tài khoản thật nhận thông báo xác nhận; các máy nhân viên khác nhận `new_order` (máy người tạo tự bỏ qua theo `created_by`) |
+| `phone` — khách gọi điện | **Processing** (bỏ qua Pending vì đã chốt trong cuộc gọi) | Khách có tài khoản thật nhận thông báo xác nhận qua realtime; các máy nhân viên khác nhận `new_order` (máy người tạo tự bỏ qua theo `created_by`) |
 | `immediate` — mua mang về ngay | **Completed**, **Paid** | Giờ lấy bánh = lúc tạo |
 | `preorder` — đặt trước tại quầy | Pending | |
 
@@ -660,9 +658,8 @@ Có, nhờ ORM SQLAlchemy: truy vấn được tham số hóa, không ghép chu�
 Chủ động nêu hạn chế cho thấy bạn hiểu hệ thống. Các điểm sau là **thật trong code hiện tại**:
 
 - **Thanh toán chỉ là mô phỏng**: chọn "Chuyển khoản" là coi như đã thanh toán (`payment_status = Paid`), chưa tích hợp cổng thanh toán thật.
-- **Hàm gửi thông báo voucher cho mọi khách** (`services/client/notification_service.py › notify_promotion`) đã viết nhưng **chưa được gọi ở đâu** — tạo voucher mới hiện chưa sinh thông báo.
 - **CORS** web backend đang cho phép `"*"` (thuận tiện khi phát triển, nên giới hạn khi triển khai thật).
-- **Dashboard** (`stats_service.get_dashboard_overview`) nạp mọi đơn chưa hủy vào bộ nhớ để gom theo khung giờ — ổn với dữ liệu nhỏ, dữ liệu lớn nên chuyển sang `GROUP BY` trong SQL.
+- **Báo cáo doanh thu** (`report_service._build`) nạp hóa đơn trong khoảng ngày đang xem vào bộ nhớ rồi gom nhóm bằng Python (xem theo năm trên mọi năm mất ~2 giây với dữ liệu 3 năm); trang Tổng quan và Top sản phẩm theo quý đã tính bằng `GROUP BY` trong SQL.
 - **Bảng được tạo bằng file SQL + migration viết tay**; khi khởi động backend còn gọi `Base.metadata.create_all`. Dự án lớn nên dùng công cụ migration như Alembic.
 - **Token không thu hồi được trước hạn** (JWT stateless); bù lại, khóa tài khoản vẫn có hiệu lực ngay vì mỗi request đều đọc lại trạng thái user.
 

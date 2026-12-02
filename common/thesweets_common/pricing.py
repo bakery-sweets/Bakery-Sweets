@@ -8,13 +8,11 @@ Giá bán & mã giảm giá dùng chung cho mọi luồng bán hàng (trang khá
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Dict, Iterable, Optional, Tuple
+from typing import Dict, Iterable, Optional
 
 from sqlalchemy.orm import Session
 
 from thesweets_common.models.promotion import ProductPromotion, SingleUseVoucher
-
-PriceKey = Tuple[int, int]  # (product_id, size_id)
 
 
 @dataclass(frozen=True)
@@ -23,11 +21,6 @@ class PriceQuote:
     original_price: Optional[Decimal] = None    # Giá niêm yết, chỉ có khi được giảm
     discount_percentage: Optional[Decimal] = None
     promo_end_date: Optional[datetime] = None
-
-    @property
-    def is_discounted(self) -> bool:
-        return self.original_price is not None
-
 
 def discounted_price(price: Decimal, percentage: Decimal) -> Decimal:
     """Làm tròn tới đồng."""

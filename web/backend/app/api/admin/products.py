@@ -124,12 +124,3 @@ def update_product(
 ):
     product = AdminProductService.update(db, product_id, data)
     return ResponseBase(message="Cập nhật sản phẩm thành công", data=_to_product_out(product))
-
-@router.delete("/{product_id}", response_model=ResponseBase, summary="Ngừng kinh doanh sản phẩm (xóa mềm)")
-def delete_product(
-    product_id: int,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
-):
-    AdminProductService.delete(db, product_id)
-    return ResponseBase(message="Đã chuyển sản phẩm sang ngừng kinh doanh")

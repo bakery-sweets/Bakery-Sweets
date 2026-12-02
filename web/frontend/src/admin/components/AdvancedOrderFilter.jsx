@@ -1,5 +1,6 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import {
+  COST_OPS,
   DATE_FIELDS,
   DATE_PRESETS,
   EMPTY_FILTERS,
@@ -12,8 +13,9 @@ import {
 // Khung "Lọc nâng cao" của trang đơn hàng (chỉ giữ lựa chọn; trang danh sách gửi điều kiện lên POST /admin/orders/query).
 //  - Mở khung: mọi lựa chọn chỉ nằm trong bản nháp, bấm "Áp dụng" mới lọc.
 //    Đóng khung bằng ✕ mà không áp dụng thì bỏ các lựa chọn vừa chọn.
-//  - Các mục nối với nhau bằng VÀ; chọn nhiều giá trị trong một mục (VD: Tiền mặt + Chuyển khoản) là HOẶC;
-//    "Tổng tiền từ ... đến ..." là >= VÀ <=.
+//  - Giữa các mục là VÀ; chọn nhiều giá trị trong một mục (VD: Tiền mặt + Chuyển khoản) là HOẶC.
+//  - Tổng tiền: chọn "Bằng / Lớn hơn / Nhỏ hơn / Lớn hơn hoặc bằng / Nhỏ hơn hoặc bằng" một số tiền,
+//    hoặc "Trong khoảng" từ ... đến ... (>= VÀ <=).
 //  - Đóng khung khi đang lọc: hiện các nhãn "Hẹn lấy: Hôm nay ✕"... để bỏ nhanh từng điều kiện.
 
 const chip = { padding: "5px 12px", fontSize: "12.5px" };
@@ -65,6 +67,7 @@ export default function AdvancedOrderFilter({ open, onClose, filters, onApply, r
     onClose();
   };
   const applied = activeChips(filters);
+  const costOp = draft.costOp || "range";
 
   return (
     <>
@@ -116,11 +119,22 @@ export default function AdvancedOrderFilter({ open, onClose, filters, onApply, r
               <span style={{ ...sub, marginTop: "10px" }}>Đơn có bánh</span>
               <input type="text" placeholder="VD: Tiramisu" value={draft.product} onChange={(e) => set({ product: e.target.value })} onKeyDown={(e) => e.key === "Enter" && apply(draft)} style={input} />
               <span style={{ ...sub, marginTop: "10px" }}>Tổng tiền (đ)</span>
-              <Range type="number" label="Tổng tiền" from={draft.costFrom} to={draft.costTo} onFrom={(v) => set({ costFrom: v })} onTo={(v) => set({ costTo: v })} />
+              <div style={{ display: "grid", gap: "6px" }}>
+                <select value={costOp} onChange={(e) => set({ costOp: e.target.value })} style={{ ...input, fontWeight: "600" }} aria-label="Phép so sánh tổng tiền">
+                  {COST_OPS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+                {costOp === "range" ? (
+                  <Range type="number" label="Tổng tiền" from={draft.costFrom} to={draft.costTo} onFrom={(v) => set({ costFrom: v })} onTo={(v) => set({ costTo: v })} />
+                ) : (
+                  <input type="number" min="0" step="1000" placeholder="VD: 500000" value={draft.costValue} onChange={(e) => set({ costValue: e.target.value })} onKeyDown={(e) => e.key === "Enter" && apply(draft)} style={input} aria-label="Số tiền" />
+                )}
+              </div>
             </section>
           </div>
 
-          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "8px", marginTop: "16px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "8px", marginTop: "16px", paddingTop: "14px", borderTop: "1px solid #eef0f3", flexWrap: "wrap" }}>
             {error ? (
               <span style={{ fontSize: "12.5px", color: "#e11d48", fontWeight: "600", marginRight: "auto" }}>{error}</span>
             ) : dirty ? (
@@ -141,14 +155,12 @@ export default function AdvancedOrderFilter({ open, onClose, filters, onApply, r
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "14px", fontSize: "12.5px", color: "#64748b" }}>
           <span style={{ fontWeight: "700" }}>Đang lọc:</span>
           {applied.map((c) => (
-            <Fragment key={c.key}>
-              <span className="badge-pill pink" style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", fontWeight: "700" }}>
-                {c.label}
-                <button type="button" aria-label={`Bỏ lọc ${c.label}`} onClick={() => onApply({ ...filters, ...c.clear })} style={{ border: "none", background: "none", padding: 0, cursor: "pointer", color: "inherit", display: "inline-flex" }}>
-                  <ion-icon name="close-circle"></ion-icon>
-                </button>
-              </span>
-            </Fragment>
+            <span key={c.key} className="badge-pill pink" style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", fontWeight: "700" }}>
+              {c.label}
+              <button type="button" aria-label={`Bỏ lọc ${c.label}`} onClick={() => onApply({ ...filters, ...c.clear })} style={{ border: "none", background: "none", padding: 0, cursor: "pointer", color: "inherit", display: "inline-flex" }}>
+                <ion-icon name="close-circle"></ion-icon>
+              </button>
+            </span>
           ))}
           {resultCount != null && <span>— <strong style={{ color: "#1e293b" }}>{resultCount}</strong> đơn khớp</span>}
           <button type="button" onClick={() => onApply(EMPTY_FILTERS)} style={{ border: "none", background: "none", color: "#db2777", fontWeight: "700", cursor: "pointer", fontSize: "12.5px", padding: 0 }}>

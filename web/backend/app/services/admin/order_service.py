@@ -2,7 +2,7 @@ import re
 from datetime import datetime
 from decimal import Decimal
 from typing import List, Optional, Tuple
-from sqlalchemy import case, func
+from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 from app.core.exceptions import BadRequestError, NotFoundError
 # Khách chưa có tài khoản: tạo tài khoản ẩn theo SĐT, khách tự đăng ký sau sẽ nhận lại (xem app/core/guest_account.py)
@@ -11,7 +11,6 @@ from thesweets_common.models.order import Order, OrderDetail, OrderStatusLog
 from thesweets_common.models.product import ProductSize
 from thesweets_common.pricing import PriceBook, release_single_use_voucher
 from thesweets_common.order_code import generate_order_code
-from thesweets_common.models.notification import Notification
 from thesweets_common.models.user import User, Customer
 from app.schemas.admin.order import AdminOrderCreate, PHONE_PATTERN
 from app.schemas.admin.product import AdminProductOut, ProductSizeOut
@@ -66,18 +65,6 @@ class AdminOrderService:
             selectinload(Order.single_use_voucher),
             selectinload(Order.customer),
         )
-
-    @staticmethod
-    def get_all(db: Session, status: Optional[str] = None) -> List[Order]:
-        query = AdminOrderService.list_query(db)
-        if status and status != "all":
-            #Gắn Where vào câu truy vấn: WHERE orders.status = status
-            query = query.filter(Order.status == status)
-        status_priority = case(
-            (Order.status.in_(ACTIVE_STATUSES), 0),
-            else_=1,
-        )
-        return query.order_by(status_priority.asc(), Order.order_id.desc()).all() #.all sau khi các câu lệnh SQL hoàn chỉnh thì sẽ được đưa xuống DB để trả dữ liệu
 
     @staticmethod
     def get_by_id(db: Session, order_id: int) -> Order:
@@ -151,29 +138,18 @@ class AdminOrderService:
             note=note,
         ))
 
-        # Lưu thông báo cho khách (hiện trong mục Thông báo của App) rồi đẩy realtime
+        db.commit()
+        db.refresh(order)
+
+        # Báo realtime cho khách: web của khách hiện thông báo và tự tải lại đơn
         customer_phone = order.customer.phone if order.customer else None
-        notif = None
         if customer_phone:
             message = f"Đơn hàng #{order.order_code}: {STATUS_LABELS.get(new_status, new_status)}."
             if note:
                 message += f" Ghi chú: {note}"
-            notif = Notification(
-                phone=customer_phone,
-                title=f"Đơn hàng #{order.order_code} đã cập nhật",
-                message=message,
-                type="order",
-                reference_id=order.order_id,
-            )
-            db.add(notif)
-
-        db.commit()
-        db.refresh(order)
-
-        if notif:
             RealtimeService.to_user(customer_phone, "order_status_updated", {
-                "title": notif.title,
-                "message": notif.message,
+                "title": f"Đơn hàng #{order.order_code} đã cập nhật",
+                "message": message,
                 "order_id": order.order_id,
                 "order_code": order.order_code,
                 "old_status": old_status,
@@ -426,25 +402,6 @@ class AdminOrderService:
             note=log_note,
         ))
 
-        # Đơn qua điện thoại: khách có tài khoản nhận xác nhận bằng văn bản trong mục Thông báo của App / Web
-        notif = None
-        if is_phone and has_real_account:
-            money = f"{final_cost:,.0f}".replace(",", ".")
-            pay_text = "Đã thanh toán." if payment_status == "Paid" else (
-                "Thanh toán khi nhận bánh." if data.payment_method in ("COD", "Credit Card") else "Đơn chưa được thanh toán."
-            )
-            notif = Notification(
-                phone=customer.phone,
-                title=f"Đơn hàng #{order.order_code} đã được xác nhận",
-                message=(
-                    f"Tiệm đã nhận đơn đặt qua điện thoại của bạn: {total_quantity} bánh, tổng {money}đ. "
-                    f"Hẹn lấy bánh lúc {pickup_time:%H:%M %d/%m/%Y}. {pay_text}"
-                ),
-                type="order",
-                reference_id=order.order_id,
-            )
-            db.add(notif)
-
         db.commit()
         db.refresh(order)
 
@@ -462,10 +419,18 @@ class AdminOrderService:
             RealtimeService.to_staff("order_updated", {"order_id": order.order_id, "status": order.status})
         RealtimeService.stock_changed(db, [(d.product_id, d.size_id) for d in order.details])
 
-        if notif:
+        if is_phone and has_real_account:
+            # Đơn qua điện thoại: khách có tài khoản nhận xác nhận ngay trên web (realtime)
+            money = f"{final_cost:,.0f}".replace(",", ".")
+            pay_text = "Đã thanh toán." if payment_status == "Paid" else (
+                "Thanh toán khi nhận bánh." if data.payment_method in ("COD", "Credit Card") else "Đơn chưa được thanh toán."
+            )
             RealtimeService.to_user(customer.phone, "order_status_updated", {
-                "title": notif.title,
-                "message": notif.message,
+                "title": f"Đơn hàng #{order.order_code} đã được xác nhận",
+                "message": (
+                    f"Tiệm đã nhận đơn đặt qua điện thoại của bạn: {total_quantity} bánh, tổng {money}đ. "
+                    f"Hẹn lấy bánh lúc {pickup_time:%H:%M %d/%m/%Y}. {pay_text}"
+                ),
                 "order_id": order.order_id,
                 "order_code": order.order_code,
                 "old_status": None,

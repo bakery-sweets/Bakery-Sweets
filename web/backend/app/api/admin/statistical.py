@@ -6,9 +6,7 @@ from app.api.deps import get_db, get_current_admin
 from app.api.files import file_response, XLSX
 from app.core.exceptions import BadRequestError
 from thesweets_common.models.user import User
-from app.services.admin.stats_service import AdminStatsService
 from app.services.admin.report_service import AdminReportService
-from app.schemas.admin.statistical import DashboardOverviewOut
 from app.schemas.admin.report import MAX_DETAIL_DAYS, GroupBy, ReportFilter, RevenueReportOut, TopProductsByQuarterOut
 from app.schemas.common import ResponseBase
 
@@ -42,14 +40,6 @@ def report_filter(
         detail_from_date=detail_from_date, detail_to_date=detail_to_date, detail_group_by=detail_group_by,
     )
 
-@router.get("/overview", response_model=ResponseBase[DashboardOverviewOut], summary="Thống kê tổng hợp")
-def get_stats_overview(
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
-):
-    overview, _, _ = AdminStatsService.get_dashboard_overview(db)
-    return ResponseBase(data=overview)
-
 @router.get("/report", response_model=ResponseBase[RevenueReportOut], summary="Báo cáo doanh thu từ ngày đến ngày")
 def get_revenue_report(
     admin: User = Depends(get_current_admin),
@@ -71,7 +61,8 @@ def export_revenue_report(
 def top_products_by_quarter(
     year: Optional[int] = Query(None, ge=1900, le=9999, description="Năm thống kê, mặc định năm hiện tại"),
     limit: int = Query(5, ge=1, le=50, description="Số sản phẩm (top 5, top 10...)"),
+    quarter: Optional[int] = Query(None, ge=1, le=4, description="Xếp hạng theo tiền bán của quý này; bỏ trống = cả năm"),
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    return ResponseBase(data=AdminReportService.top_products_by_quarter(db, year or date.today().year, limit))
+    return ResponseBase(data=AdminReportService.top_products_by_quarter(db, year or date.today().year, limit, quarter))

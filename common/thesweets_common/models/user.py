@@ -16,7 +16,6 @@ class User(Base):
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
     customer = relationship("Customer", back_populates="user", uselist=False, cascade="all, delete-orphan")
-    notifications = relationship("Notification", back_populates="user", cascade="all, delete-orphan")
 
     @property
     def user_name(self) -> str:
@@ -40,7 +39,3 @@ class Customer(Base):
     @property
     def user_name(self) -> str:
         return self.phone
-
-    @property
-    def gender(self) -> str:
-        return "Other"

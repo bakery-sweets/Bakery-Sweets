@@ -1,5 +1,4 @@
 from typing import List, Optional
-from decimal import Decimal
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.api.deps import get_db, get_optional_current_user, get_current_customer

@@ -16,7 +16,7 @@ Hệ thống Backend phục vụ ứng dụng **Web (Admin Portal & Client Store
 
 ## 📂 Cấu trúc thư mục (Phân tách Admin & Client)
 
-> 📖 **Xem tài liệu chi tiết đầy đủ về từng file và chức năng:** [BACKEND_STRUCTURE.md](BACKEND_STRUCTURE.md)
+> 📖 **Luồng xử lý từng chức năng (file nào, hàm nào, bảng nào):** [docs/LUONG-XU-LY-CHUC-NANG.md](../../docs/LUONG-XU-LY-CHUC-NANG.md)
 
 ```text
 web/backend/

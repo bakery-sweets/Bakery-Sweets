@@ -29,6 +29,12 @@
   color: #de5d7c;
 }
 
+.report-table .is-highlight {
+  background: #fdf2f5;
+  color: #c2416a;
+  font-weight: 700;
+}
+
 .report-table tfoot td {
   position: sticky;
   bottom: 0;
@@ -611,4 +617,226 @@
 
 .report-time-table {
   margin-top: 12px;
+}
+
+/* ===== Top sản phẩm theo năm / quý: thanh ngang xếp hạng ===== */
+.rank-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.rank-filters .report-filter-row {
+  margin-bottom: 0;
+}
+
+.rank-period .tab-pill-btn {
+  padding: 8px 16px;
+}
+
+.rank-period {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.rank-chart {
+  --rank-bar: #de5d7c;
+  --rank-soft: #f2b3c3;
+  margin-bottom: 20px;
+  padding: 6px 8px 8px;
+  border: 1px solid #f1f5f9;
+  border-radius: 12px;
+  transition: opacity 0.2s;
+}
+
+.rank-chart.is-loading {
+  opacity: 0.5;
+}
+
+.rank-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Cột: hạng | tên bánh | thanh | số tiền | 4 quý */
+.rank-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(150px, 220px) 1fr 118px 96px;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  outline: none;
+}
+
+.rank-rows .rank-row + .rank-row {
+  border-top: 1px dashed #f1f5f9;
+}
+
+.rank-rows .rank-row:hover,
+.rank-rows .rank-row:focus-visible {
+  background: #fdf2f5;
+}
+
+.rank-head {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+}
+
+.rank-head > span:nth-child(3) {
+  grid-column: 3 / 5;
+}
+
+.rank-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.rank-no.is-top {
+  background: #fde8ee;
+  color: #c2416a;
+}
+
+.rank-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rank-name b {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rank-name small {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+/* Thanh cao 16px, gốc ở bên trái, chỉ đầu dữ liệu bo 4px; nền rãnh rất nhạt để thấy được mốc 100% */
+.rank-track {
+  height: 16px;
+  border-radius: 0 4px 4px 0;
+  background: #f8fafc;
+}
+
+.rank-bar {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: var(--rank-bar);
+  transition: width 0.35s ease;
+}
+
+.rank-value {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 4 cột nhỏ Q1..Q4 của từng bánh (tỉ lệ theo quý cao nhất của chính bánh đó) */
+.rank-quarters {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  align-items: end;
+  gap: 4px;
+  height: 26px;
+}
+
+.rank-quarters i {
+  display: block;
+  min-height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--rank-soft);
+}
+
+.rank-quarters i.is-on {
+  background: var(--rank-bar);
+}
+
+.rank-head .rank-quarters {
+  height: auto;
+}
+
+.rank-head .rank-quarters i {
+  min-height: 0;
+  background: none;
+  font-style: normal;
+  font-size: 10px;
+  text-align: center;
+  letter-spacing: 0;
+}
+
+.rank-head .rank-quarters i.is-on {
+  color: #de5d7c;
+}
+
+.rank-tip {
+  top: calc(100% - 2px);
+  left: 270px;
+}
+
+.rank-tip.is-up {
+  top: auto;
+  bottom: calc(100% - 2px);
+}
+
+.rank-tip span.is-on {
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.rank-row:hover .rank-tip,
+.rank-row:focus-visible .rank-tip {
+  display: flex;
+}
+
+@media (max-width: 760px) {
+  .rank-row {
+    grid-template-columns: 24px minmax(0, 1fr) 96px;
+    gap: 10px;
+  }
+
+  .rank-track {
+    grid-column: 2 / 4;
+    grid-row: 2;
+  }
+
+  .rank-quarters,
+  .rank-head > span:nth-child(3) {
+    display: none;
+  }
+
+  .rank-tip {
+    left: 34px;
+  }
 }

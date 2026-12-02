@@ -56,15 +56,6 @@ def list_suppliers(
     suppliers = AdminImportReceiptService.get_suppliers(db)
     return ResponseBase(data=[SupplierOut.model_validate(s, from_attributes=True) for s in suppliers])
 
-@router.get("", response_model=ResponseBase[List[ImportReceiptOut]], summary="Lấy danh sách phiếu nhập")
-def list_receipts(
-    status: Optional[str] = Query(None),
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
-):
-    receipts = AdminImportReceiptService.get_all(db, status=status)
-    return ResponseBase(data=[_to_receipt_out(r) for r in receipts])
-
 @router.get("/page", response_model=ResponseBase[PageOut[ImportReceiptOut]], summary="Danh sách phiếu nhập phân trang (tab trạng thái, tìm kiếm)")
 def page_receipts(
     tab: Literal["all", "Pending", "Completed", "Cancelled"] = Query("all"),
@@ -98,15 +89,6 @@ async def preview_excel(
     if preview.errors:
         message += f", {len(preview.errors)} lỗi cần sửa"
     return ResponseBase(message=message, data=preview)
-
-@router.get("/{import_id}", response_model=ResponseBase[ImportReceiptOut], summary="Xem chi tiết phiếu nhập")
-def get_receipt(
-    import_id: int,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
-):
-    receipt = AdminImportReceiptService.get_by_id(db, import_id)
-    return ResponseBase(data=_to_receipt_out(receipt))
 
 @router.get("/{import_id}/pdf", summary="Xuất phiếu nhập kho (PDF)")
 def export_receipt_pdf(

@@ -13,8 +13,6 @@ const uploadExcel = (url, file) => {
 export const adminAuthApi = {
   // credentials: { username: số điện thoại hoặc email, password }
   login: (credentials) => axiosClient.post("/admin/auth/login", credentials),
-  getProfile: () => axiosClient.get("/admin/auth/me"),
-  logout: () => axiosClient.post("/admin/auth/logout"),
 };
 
 export const adminDashboardApi = {
@@ -26,7 +24,6 @@ export const adminProductsApi = {
   getById: (id) => axiosClient.get(`/admin/products/${id}`),
   create: (data) => axiosClient.post("/admin/products", data),
   update: (id, data) => axiosClient.put(`/admin/products/${id}`, data),
-  delete: (id) => axiosClient.delete(`/admin/products/${id}`),
   uploadImage: (file) => {
     const formData = new FormData();
     formData.append("file", file);
@@ -50,7 +47,6 @@ export const adminCategoriesApi = {
 };
 
 export const adminOrdersApi = {
-  getById: (id) => axiosClient.get(`/admin/orders/${id}`),
   // Một trang đơn hàng + số đơn từng tab: { tab, page, page_size, keyword, conditions }
   query: (body) => axiosClient.post("/admin/orders/query", body),
   updateStatus: (id, status, note) => axiosClient.patch(`/admin/orders/${id}/status`, { status, note }),
@@ -73,7 +69,6 @@ export const adminUsersApi = {
 };
 
 export const adminStatisticalApi = {
-  getOverview: () => axiosClient.get("/admin/statistical/overview"),
   // params: { from_date, to_date (YYYY-MM-DD), time_from_date, time_to_date (thu - chi theo ngày), time_year (thu - chi theo tháng / quý), group_by: day | month | quarter | year, detail_from_date, detail_to_date, detail_group_by: day | month | quarter | year (bảng nhân viên / khách hàng / sản phẩm) }
   getReport: (params) => axiosClient.get("/admin/statistical/report", { params }),
   // Top N sản phẩm theo 4 quý: params { year, limit }

@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- HỆ THỐNG CƠ SỞ DỮ LIỆU CỬA HÀNG BÁNH "THE SWEETS"
--- Kiến trúc: Bán hàng trực tuyến (Web React + Mobile Flutter + Backend API)
+-- Kiến trúc: Bán hàng trực tuyến (Web React + Backend API + Realtime WebSocket)
 -- Phiên bản: MySQL 8.0+ / MariaDB | Charset: utf8mb4_unicode_ci
 -- ==============================================================================
 SET FOREIGN_KEY_CHECKS = 0;
@@ -8,7 +8,6 @@ DROP TABLE IF EXISTS customer_saved_vouchers;
 DROP TABLE IF EXISTS single_use_vouchers;
 DROP TABLE IF EXISTS product_promotions;
 DROP TABLE IF EXISTS order_status_logs;
-DROP TABLE IF EXISTS notifications;
 DROP TABLE IF EXISTS order_detail;
 DROP TABLE IF EXISTS order_promotions;
 DROP TABLE IF EXISTS orders;
@@ -289,22 +288,9 @@ CREATE TABLE order_detail (
     FOREIGN KEY (size_id) REFERENCES size(size_id) ON DELETE RESTRICT
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 -- ==============================================================================
--- PHẦN 7: THÔNG BÁO & LỊCH SỬ THAY ĐỔI TRẠNG THÁI
+-- PHẦN 7: LỊCH SỬ THAY ĐỔI TRẠNG THÁI ĐƠN HÀNG
 -- ==============================================================================
--- 16. Bảng notifications: Thông báo đẩy cho Web & Mobile
-CREATE TABLE notifications (
-    notification_id INT PRIMARY KEY AUTO_INCREMENT,
-    phone VARCHAR(20) NOT NULL,
-    title VARCHAR(255) NOT NULL,
-    message TEXT NOT NULL,
-    type ENUM('order', 'system', 'promotion') DEFAULT 'order',
-    reference_id INT NULL,
-    -- order_id nếu type = 'order'
-    is_read BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (phone) REFERENCES users(phone) ON DELETE CASCADE
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
--- 17. Bảng order_status_logs: Lịch sử thay đổi trạng thái đơn hàng
+-- 16. Bảng order_status_logs: Lịch sử thay đổi trạng thái đơn hàng
 CREATE TABLE order_status_logs (
     log_id INT PRIMARY KEY AUTO_INCREMENT,
     order_id INT NOT NULL,
@@ -332,7 +318,7 @@ CREATE TABLE order_status_logs (
 -- ==============================================================================
 -- PHẦN 8: ƯU ĐÃI THEO SẢN PHẨM & MÃ GIẢM GIÁ DÙNG 1 LẦN
 -- ==============================================================================
--- 18. Bảng product_promotions: Khuyến mãi giảm giá trực tiếp trên sản phẩm
+-- 17. Bảng product_promotions: Khuyến mãi giảm giá trực tiếp trên sản phẩm
 --     Khách chỉ thấy "Khuyến mãi -x%"; lý do (VD: mẻ bánh sắp hết hạn) ghi ở note, chỉ admin xem
 --     Nhiều khuyến mãi cùng hiệu lực cho 1 sản phẩm/size thì lấy mức giảm cao nhất
 CREATE TABLE product_promotions (
@@ -356,7 +342,7 @@ CREATE TABLE product_promotions (
     FOREIGN KEY (product_id) REFERENCES product(product_id) ON DELETE CASCADE,
     FOREIGN KEY (size_id) REFERENCES size(size_id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
--- 19. Bảng single_use_vouchers: Mã giảm giá ngẫu nhiên 8 ký tự, mỗi mã chỉ dùng được 1 lần
+-- 18. Bảng single_use_vouchers: Mã giảm giá ngẫu nhiên 8 ký tự, mỗi mã chỉ dùng được 1 lần
 --     Đặt đơn thành công -> status = 'Used'; đơn bị hủy -> mã được trả lại 'Unused'
 CREATE TABLE single_use_vouchers (
     voucher_id INT PRIMARY KEY AUTO_INCREMENT,
@@ -382,7 +368,7 @@ CREATE TABLE single_use_vouchers (
     FOREIGN KEY (used_by_customer_id) REFERENCES customers(customer_id) ON DELETE SET NULL,
     FOREIGN KEY (used_order_id) REFERENCES orders(order_id) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
--- 20. Bảng customer_saved_vouchers: Mã dùng 1 lần khách đã nhập & lưu vào tài khoản (ví voucher)
+-- 19. Bảng customer_saved_vouchers: Mã dùng 1 lần khách đã nhập & lưu vào tài khoản (ví voucher)
 --     Chỉ hiển thị mã còn dùng được (Unused, chưa hết hạn); đơn dùng mã bị hủy -> mã hiện lại trong ví
 CREATE TABLE customer_saved_vouchers (
     customer_id INT NOT NULL,

@@ -2,7 +2,7 @@
 Sinh dữ liệu mẫu cho N tháng gần nhất (hoặc từ một ngày bất kỳ) -> database/data_recent.sql
 
 Mô phỏng đúng luồng nghiệp vụ của app:
-  - Khách đặt online (Web/App): Pending -> Processing -> Ready -> Completed (log "Hệ thống" rồi nhân viên)
+  - Khách đặt online (Web): Pending -> Processing -> Ready -> Completed (log "Hệ thống" rồi nhân viên)
   - Khách mua tại quầy: tạo thẳng Completed (log SĐT nhân viên)
   - Nhân viên nhận đơn qua điện thoại: tạo thẳng Processing
   - Hủy đơn ở các bước, hoàn tiền nếu đã thanh toán; voucher theo bậc hóa đơn, mỗi khách dùng 1 lần
@@ -14,8 +14,7 @@ File SQL sinh ra chạy SAU data.sql (dùng tiếp ID của dữ liệu mẫu), 
 Chạy:  python database/generate_recent_data.py [--end "2026-11-18 14:00"] [--months 3] [--seed 2026]
        python database/generate_recent_data.py --start 2024-01-01      (dữ liệu nhiều năm cho báo cáo thống kê)
 
-Dữ liệu nhiều năm: tiệm tăng trưởng dần qua từng năm, có mùa cao điểm trong năm, nghỉ 3 ngày Tết Nguyên đán;
-thông báo cho khách chỉ sinh cho 90 ngày gần nhất (thông báo cũ không cần cho báo cáo, giữ file SQL gọn).
+Dữ liệu nhiều năm: tiệm tăng trưởng dần qua từng năm, có mùa cao điểm trong năm, nghỉ 3 ngày Tết Nguyên đán.
 """
 import argparse
 import math
@@ -57,14 +56,6 @@ GUEST_EMAIL_DOMAIN = "guest.thesweets"
 
 OPEN, CLOSE = time(7, 30), time(21, 30)
 MOUSSE, CROISSANT, DRINK = 1, 2, 3
-
-STATUS_LABELS = {  # app/services/admin/order_service.py
-    "Pending": "Chờ xác nhận",
-    "Processing": "Đang chuẩn bị bánh",
-    "Ready": "Bánh đã sẵn sàng, mời bạn tới quầy nhận",
-    "Completed": "Đã hoàn tất",
-    "Cancelled": "Đã bị hủy",
-}
 
 STAFF = [  # (phone, email, first_name, last_name)
     ("0938112233", "nam.le@thesweets.com", "Lê", "Hoàng Nam"),
@@ -117,7 +108,6 @@ PRODUCT_SEASON = {
     5: {4: 1.6, 5: 1.8, 6: 1.8, 7: 1.5},               # Mango: mùa xoài
     9: {7: 2.2, 8: 2.4},                               # Longan: mùa nhãn
 }
-NOTIFY_DAYS = 90  # Chỉ sinh thông báo cho khách trong ngần này ngày gần nhất
 
 FAMILY = ["Nguyễn"] * 6 + ["Trần"] * 3 + ["Lê"] * 3 + ["Phạm"] * 2 + [
     "Hoàng", "Huỳnh", "Phan", "Vũ", "Võ", "Đặng", "Bùi", "Đỗ", "Hồ", "Ngô", "Dương", "Lý", "Trương", "Đinh"]
@@ -855,7 +845,7 @@ def write_sql(g: Generator) -> dict:
         for pid, sid, qty, price in r["details"]:
             receipt_detail_rows.append((r["import_id"], pid, sid, qty, price, Decimal(qty) * price, None))
 
-    order_rows, detail_rows, promo_rows, log_rows, notif_rows = [], [], [], [], []
+    order_rows, detail_rows, promo_rows, log_rows = [], [], [], []
     stats = defaultdict(int)
     for o in g.orders:
         status, pay = g.status_of(o)
@@ -871,18 +861,6 @@ def write_sql(g: Generator) -> dict:
             promo_rows.append((o.order_id, o.promotion_id, o.discount, o.order_date))
         for e in o.events:
             log_rows.append((o.order_id, e.by, e.old, e.new, e.note, e.at))
-            if o.customer.kind == "walkin" or e.at < g.now - timedelta(days=NOTIFY_DAYS):
-                continue
-            read = e.at < g.now - timedelta(days=2) or g.rng.random() < 0.4
-            if e.kind == "status":
-                msg = f"Đơn hàng #{o.code}: {STATUS_LABELS[e.new]}." + (f" Ghi chú: {e.note}" if e.note else "")
-                notif_rows.append((o.customer.phone, f"Đơn hàng #{o.code} đã cập nhật", msg, "order", o.order_id, read, e.at))
-            elif e.kind == "create" and o.channel == "phone" and o.customer.kind != "guest":
-                money = f"{final:,.0f}".replace(",", ".")
-                pay_text = "Đã thanh toán." if o.payment_method == "Banking" else "Thanh toán khi nhận bánh."
-                msg = (f"Tiệm đã nhận đơn đặt qua điện thoại của bạn: {o.total_quantity} bánh, tổng {money}đ. "
-                       f"Hẹn lấy bánh lúc {o.pickup:%H:%M %d/%m/%Y}. {pay_text}")
-                notif_rows.append((o.customer.phone, f"Đơn hàng #{o.code} đã được xác nhận", msg, "order", o.order_id, read, e.at))
 
     out.append(f"""-- ==============================================================================
 -- DỮ LIỆU BÁN HÀNG ({g.start:%d/%m/%Y} - {g.now:%d/%m/%Y %H:%M}) cho THE SWEETS
@@ -930,8 +908,6 @@ WHERE created_at > '{g.seed_created:%Y-%m-%d %H:%M:%S}';
         ("Khuyến mãi đã áp dụng", "order_promotions", ["order_id", "promotion_id", "discount_amount", "applied_at"], promo_rows),
         ("Lịch sử trạng thái đơn hàng", "order_status_logs",
          ["order_id", "changed_by", "old_status", "new_status", "note", "changed_at"], log_rows),
-        ("Thông báo cho khách", "notifications",
-         ["phone", "title", "message", "type", "reference_id", "is_read", "created_at"], notif_rows),
     ]
     for title, table, cols, rows in sections:
         out.append(f"\n-- {title}: {len(rows)} dòng\n")
@@ -941,7 +917,7 @@ WHERE created_at > '{g.seed_created:%Y-%m-%d %H:%M:%S}';
 
     return {
         "users": len(user_rows), "orders": len(order_rows), "order_detail": len(detail_rows),
-        "status_logs": len(log_rows), "notifications": len(notif_rows), "import_receipts": len(receipt_rows),
+        "status_logs": len(log_rows), "import_receipts": len(receipt_rows),
         "promotions_used": len(promo_rows), **{f"status.{k}": v for k, v in sorted(stats.items())},
     }
 

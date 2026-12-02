@@ -79,4 +79,3 @@ Keep these when you touch checkout, cancellation, import receipts or vouchers:
 
 - [docs/LUONG-XU-LY-CHUC-NANG.md](docs/LUONG-XU-LY-CHUC-NANG.md): maps each feature to its endpoint, router and service, lists realtime events, and has a step-by-step checklist for adding a feature.
 - [docs/TONG-QUAN-DU-AN.md](docs/TONG-QUAN-DU-AN.md): detailed walkthrough of every flow (checkout, vouchers, POS, reports) and known limitations.
-- `web/backend/BACKEND_STRUCTURE.md` is partly stale (it references `app/models/`, which now lives in `common/`).

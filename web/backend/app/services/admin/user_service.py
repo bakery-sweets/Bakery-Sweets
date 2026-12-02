@@ -27,13 +27,6 @@ class AdminUserService:
             RealtimeService.kick_user(user.phone, "account_locked", {"reason": user.lock_reason})
 
     @staticmethod
-    def list_users(db: Session, role: Optional[str] = None) -> List[User]:
-        query = db.query(User)
-        if role and role != "all":
-            query = query.filter(User.role == role)
-        return query.order_by(User.created_at.desc()).all()
-
-    @staticmethod
     def page(db: Session, role: str, keyword: Optional[str], page: int, page_size: int) -> Tuple[List[User], dict]:
         """
         Một trang tài khoản + số tài khoản từng tab vai trò, tính ở CSDL (không tải toàn bộ tài khoản lên trình duyệt).

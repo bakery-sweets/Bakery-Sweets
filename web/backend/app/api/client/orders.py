@@ -97,15 +97,6 @@ def get_my_orders(
     orders = ClientOrderService.get_my_orders(db, require_customer_id(user))
     return ResponseBase(data=[_to_client_order_out(o) for o in orders])
 
-@router.get("/{order_id}", response_model=ResponseBase[ClientOrderOut], summary="Chi tiết đơn hàng")
-def get_order_by_id(
-    order_id: int,
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_customer),
-):
-    order = ClientOrderService.get_order_by_id(db, require_customer_id(user), order_id)
-    return ResponseBase(data=_to_client_order_out(order))
-
 @router.get("/{order_id}/invoice", summary="Tải hóa đơn PDF của đơn hàng")
 def download_my_invoice(
     order_id: int,

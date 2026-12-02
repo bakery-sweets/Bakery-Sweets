@@ -1,6 +1,6 @@
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Dict, Hashable, List, Tuple, Union
+from typing import Dict, Hashable, List, Optional, Tuple, Union
 from sqlalchemy import case, desc, func
 from sqlalchemy.orm import Session, selectinload
 from thesweets_common.models.order import Order, OrderDetail, OrderStatusLog
@@ -100,16 +100,17 @@ class AdminReportService:
         )
 
     @staticmethod
-    def top_products_by_quarter(db: Session, year: int, limit: int = 5) -> TopProductsByQuarterOut:
+    def top_products_by_quarter(db: Session, year: int, limit: int = 5, quarter: Optional[int] = None) -> TopProductsByQuarterOut:
         """
-        Top N sản phẩm có tổng tiền bán cao nhất trong năm, tách theo 4 quý.
+        Top N sản phẩm có tiền bán cao nhất trong năm (hoặc trong quý `quarter` nếu có), tách theo 4 quý.
         Gom nhóm ngay trong SQL; "xoay" quý thành cột bằng SUM(CASE WHEN QUARTER(ngày) = k THEN tiền ELSE 0 END).
         Tiền 1 dòng = số lượng x đơn giá lúc bán (chưa trừ voucher hóa đơn), chỉ tính đơn đã hoàn tất.
         """
         line_total = OrderDetail.quantity * OrderDetail.price
-        quarter = func.quarter(Order.order_date)
-        quarter_cols = [func.sum(case((quarter == q, line_total), else_=0)).label(f"q{q}") for q in (1, 2, 3, 4)]
+        order_quarter = func.quarter(Order.order_date)
+        quarter_cols = [func.sum(case((order_quarter == q, line_total), else_=0)).label(f"q{q}") for q in (1, 2, 3, 4)]
         total = func.sum(line_total).label("total")
+        rank_by = quarter_cols[quarter - 1] if quarter else total   # cột dùng để xếp hạng
         rows = (
             db.query(
                 Product.product_id,
@@ -130,7 +131,8 @@ class AdminReportService:
                 Order.order_date < datetime(year + 1, 1, 1),
             )
             .group_by(Product.product_id, Product.product_name, Category.category_name)
-            .order_by(desc("total"), Product.product_name)
+            .having(rank_by > 0)   # xem theo quý: bỏ bánh không bán được trong quý đó
+            .order_by(desc(rank_by.name), Product.product_name)
             .limit(limit)
             .all()
         )
@@ -147,7 +149,7 @@ class AdminReportService:
         ]
         quarter_totals = [sum((r.quarters[i] for r in out_rows), ZERO) for i in range(4)]
         return TopProductsByQuarterOut(
-            year=year, limit=limit, rows=out_rows,
+            year=year, limit=limit, quarter=quarter, rows=out_rows,
             quarter_totals=quarter_totals, total=sum(quarter_totals, ZERO),
         )
 

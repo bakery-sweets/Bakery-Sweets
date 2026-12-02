@@ -369,8 +369,6 @@ class PdfExportService:
             name = d.product.product_name if d.product else f"#{d.product_id}"
             size = d.size.size_name if d.size else ""
             cell = [_p(f"{name} - {size}" if size else name, s.td)]
-            if d.original_price and d.original_price > d.price:
-                cell.append(_p(f"Ưu đãi sản phẩm · giá gốc {money(d.original_price, '')}", s.td_note))
             if d.note:
                 cell.append(_p(f"Ghi chú: {d.note}", s.td_note))
             rows.append([

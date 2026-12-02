@@ -122,8 +122,10 @@ function EmptyRow({ colSpan, loading }) {
   );
 }
 
-// Bảng thống kê chéo: mỗi dòng một nhân viên / khách hàng / sản phẩm, mỗi cột một kỳ
-function PivotTable({ data, nameLabel, subLabel, countLabel, loading }) {
+// Bảng thống kê chéo: mỗi dòng một nhân viên / khách hàng / sản phẩm, mỗi cột một kỳ.
+// highlightCol: vị trí cột kỳ được tô đậm (cột đang dùng để xếp hạng), bỏ trống = không tô
+function PivotTable({ data, nameLabel, subLabel, countLabel, loading, highlightCol = -1 }) {
+  const hl = (i) => (i === highlightCol ? "is-highlight" : "");
   const colSpan = data.columns.length + 5;
   return (
     <div className="admin-table-clean-wrapper report-table-scroll">
@@ -133,8 +135,8 @@ function PivotTable({ data, nameLabel, subLabel, countLabel, loading }) {
             <th style={{ width: "44px" }}>STT</th>
             <th>{nameLabel}</th>
             <th>{subLabel}</th>
-            {data.columns.map((c) => (
-              <th key={c} className="num">{c}</th>
+            {data.columns.map((c, i) => (
+              <th key={c} className={`num ${hl(i)}`}>{c}</th>
             ))}
             <th className="num">Tổng cộng</th>
             <th className="num">{countLabel}</th>
@@ -148,7 +150,7 @@ function PivotTable({ data, nameLabel, subLabel, countLabel, loading }) {
               <td style={{ fontWeight: "700", color: "#1e293b" }}>{r.name}</td>
               <td style={{ color: "#64748b" }}>{r.sub || "—"}</td>
               {r.values.map((v, i) => (
-                <td key={data.columns[i]} className={`num ${Number(v) ? "" : "muted"}`}>
+                <td key={data.columns[i]} className={`num ${Number(v) ? "" : "muted"} ${hl(i)}`}>
                   {Number(v) ? money(v) : "—"}
                 </td>
               ))}
@@ -163,7 +165,7 @@ function PivotTable({ data, nameLabel, subLabel, countLabel, loading }) {
               <td></td>
               <td colSpan="2">Tổng cộng</td>
               {data.column_totals.map((v, i) => (
-                <td key={data.columns[i]} className="num">{money(v)}</td>
+                <td key={data.columns[i]} className={`num ${hl(i)}`}>{money(v)}</td>
               ))}
               <td className="num">{money(data.total)}</td>
               <td className="num">{data.count.toLocaleString("vi-VN")}</td>
@@ -175,33 +177,100 @@ function PivotTable({ data, nameLabel, subLabel, countLabel, loading }) {
   );
 }
 
-const TOP_LIMITS = [5, 10];
+const percent = (v, total) => (total ? `${((v / total) * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%` : "0%");
 
-// Top N sản phẩm có tổng tiền bán cao nhất trong năm, mỗi cột một quý (API riêng, gom nhóm bằng SQL)
+const TOP_LIMITS = [5, 10];
+const QUARTERS = [1, 2, 3, 4];
+// 0 = xếp hạng theo cả năm, 1..4 = theo từng quý
+const RANK_PERIODS = [{ key: 0, label: "Cả năm" }, ...QUARTERS.map((q) => ({ key: q, label: `Quý ${q}` }))];
+
+// Biểu đồ thanh ngang xếp hạng: mỗi dòng một bánh, thanh dài theo tiền bán trong kỳ đang xem (cả năm hoặc 1 quý).
+// Cột "4 quý" là 4 cột nhỏ cho thấy bánh bán mạnh vào quý nào. Rê chuột / Tab vào dòng để xem tiền từng quý.
+function TopProductsChart({ rows, quarter, year, loading }) {
+  const data = rows.map((r) => {
+    const quarters = r.quarters.map(Number);
+    return { ...r, quarters, value: quarter ? quarters[quarter - 1] : Number(r.total) };
+  });
+  const max = Math.max(0, ...data.map((r) => r.value));
+  const sum = data.reduce((t, r) => t + r.value, 0);
+  const periodLabel = quarter ? `quý ${quarter}/${year}` : `năm ${year}`;
+  if (max === 0) {
+    return <div className="product-chart-empty">{loading ? "Đang tải..." : `Chưa bán được bánh nào trong ${periodLabel}.`}</div>;
+  }
+  return (
+    <div className={`rank-chart ${loading ? "is-loading" : ""}`}>
+      <div className="rank-row rank-head" aria-hidden="true">
+        <span>#</span>
+        <span>Sản phẩm</span>
+        <span>Tiền bán {periodLabel}</span>
+        <span className="rank-quarters">
+          {QUARTERS.map((q) => (
+            <i key={q} className={q === quarter ? "is-on" : ""}>Q{q}</i>
+          ))}
+        </span>
+      </div>
+      <ol className="rank-rows">
+        {data.map((r, idx) => {
+          const peak = Math.max(...r.quarters);
+          return (
+            <li key={r.product_id} className="rank-row" tabIndex={0} aria-label={`Hạng ${idx + 1}: ${r.product_name}, ${money(r.value)}`}>
+              <span className={`rank-no ${idx < 3 ? "is-top" : ""}`}>{idx + 1}</span>
+              <span className="rank-name">
+                <b title={r.product_name}>{r.product_name}</b>
+                <small>{r.category}</small>
+              </span>
+              <span className="rank-track">
+                <span className="rank-bar" style={{ width: `${(r.value / max) * 100}%` }} />
+              </span>
+              <span className="rank-value">{money(r.value)}</span>
+              <span className="rank-quarters" aria-hidden="true">
+                {r.quarters.map((v, i) => (
+                  <i key={i} className={i + 1 === quarter ? "is-on" : ""} style={{ height: `${peak ? (v / peak) * 100 : 0}%` }} />
+                ))}
+              </span>
+              <div className={`trend-tip rank-tip ${idx >= data.length / 2 ? "is-up" : ""}`} role="tooltip">
+                <b>{idx + 1}. {r.product_name}</b>
+                {QUARTERS.map((q, i) => (
+                  <span key={q} className={q === quarter ? "is-on" : ""}>Quý {q}: {money(r.quarters[i])}</span>
+                ))}
+                <hr />
+                <span>Cả năm: {money(r.total)} · {r.quantity.toLocaleString("vi-VN")} cái</span>
+                <span>Chiếm {percent(r.value, sum)} tiền bán của top {data.length} trong {periodLabel}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+// Top N sản phẩm có tiền bán cao nhất trong năm hoặc trong 1 quý, kèm tiền từng quý (API riêng, gom nhóm bằng SQL)
 function TopProductsByQuarter({ years }) {
   const [year, setYear] = useState(years[0]);
-  const [limit, setLimit] = useState(5);
+  const [limit, setLimit] = useState(10);
+  const [quarter, setQuarter] = useState(0);
   const [data, setData] = useState(null);
-  // Đang tải khi dữ liệu hiện có chưa phải của năm / top đang chọn
+  // Đang tải khi dữ liệu hiện có chưa phải của năm / quý / top đang chọn
   const [loadedKey, setLoadedKey] = useState("");
-  const key = `${year}-${limit}`;
+  const key = `${year}-${quarter}-${limit}`;
   const loading = loadedKey !== key;
 
   useEffect(() => {
     let ignore = false;
     adminStatisticalApi
-      .getTopProductsByQuarter({ year, limit })
+      .getTopProductsByQuarter({ year, limit, quarter: quarter || undefined })
       .then((res) => !ignore && setData(res.data))
       .catch((err) => !ignore && popup.error(apiErrorMessage(err, "Không tải được top sản phẩm theo quý")))
-      .finally(() => !ignore && setLoadedKey(`${year}-${limit}`));
+      .finally(() => !ignore && setLoadedKey(`${year}-${quarter}-${limit}`));
     return () => {
       ignore = true;
     };
-  }, [year, limit]);
+  }, [year, quarter, limit]);
 
   // Đưa về dạng bảng chéo để dùng lại PivotTable
   const pivot = {
-    columns: [1, 2, 3, 4].map((q) => `Quý ${q}/${year}`),
+    columns: QUARTERS.map((q) => `Quý ${q}/${year}`),
     rows: (data?.rows || []).map((r) => ({ name: r.product_name, sub: r.category, values: r.quarters, total: r.total, count: r.quantity })),
     column_totals: data?.quarter_totals || [0, 0, 0, 0],
     total: data?.total || 0,
@@ -210,19 +279,25 @@ function TopProductsByQuarter({ years }) {
 
   return (
     <Section
-      title={`Top ${limit} Sản Phẩm Theo 4 Quý Năm ${year}`}
-      subtitle="Sản phẩm có tổng tiền bán cả năm cao nhất, tách theo từng quý (chỉ tính hóa đơn đã hoàn tất)"
+      title={`Top ${limit} Sản Phẩm Bán Chạy ${quarter ? `Quý ${quarter}/${year}` : `Năm ${year}`}`}
+      subtitle="Xếp hạng theo tiền bán cả năm hoặc từng quý (chỉ tính hóa đơn đã hoàn tất). Rê chuột vào một dòng để xem tiền từng quý"
       actions={<GroupTabs items={TOP_LIMITS.map((n) => ({ key: n, label: `Top ${n}` }))} value={limit} onChange={setLimit} />}
     >
-      <YearFilter value={year} years={years} onChange={setYear} />
-      <PivotTable data={pivot} nameLabel="Sản phẩm" subLabel="Danh mục" countLabel="SL bán" loading={loading} />
+      <div className="rank-filters">
+        <YearFilter value={year} years={years} onChange={setYear} />
+        <div className="rank-period">
+          <span>Xếp hạng theo</span>
+          <GroupTabs items={RANK_PERIODS} value={quarter} onChange={setQuarter} />
+        </div>
+      </div>
+      <TopProductsChart rows={data?.rows || []} quarter={quarter} year={year} loading={loading} />
+      <PivotTable data={pivot} nameLabel="Sản phẩm" subLabel="Danh mục" countLabel="SL bán" loading={loading} highlightCol={quarter - 1} />
       <div className="report-note">Tiền bánh = đơn giá × số lượng trên hóa đơn (trước giảm giá voucher).</div>
     </Section>
   );
 }
 
 const TOP_PRODUCTS = 5;
-const percent = (v, total) => (total ? `${((v / total) * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%` : "0%");
 
 // Top sản phẩm bán chạy (theo tiền bánh) trong khoảng ngày của phần tổng quan
 function TopProducts({ sales, loading }) {

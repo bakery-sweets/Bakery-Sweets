@@ -3,7 +3,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 from app.core.exceptions import BadRequestError, NotFoundError, OutOfStockError
 from thesweets_common.models.order import Cart
-from thesweets_common.models.product import ProductSize, Product, Size
+from thesweets_common.models.product import ProductSize
 from thesweets_common.pricing import PriceBook
 from thesweets_common.models.user import User
 from app.schemas.client.cart import CartItemAdd, CartItemOut, CartSummaryOut
