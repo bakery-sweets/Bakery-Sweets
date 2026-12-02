@@ -5,15 +5,18 @@ import {
   DATE_PRESETS,
   EMPTY_FILTERS,
   METHOD_OPTIONS,
+  MODES,
   PAY_STATUS_OPTIONS,
   activeChips,
+  chipJoinWord,
   filterError,
 } from "./orderFilters";
 
 // Khung "Lọc nâng cao" của trang đơn hàng (chỉ giữ lựa chọn; trang danh sách gửi điều kiện lên POST /admin/orders/query).
 //  - Mở khung: mọi lựa chọn chỉ nằm trong bản nháp, bấm "Áp dụng" mới lọc.
 //    Đóng khung bằng ✕ mà không áp dụng thì bỏ các lựa chọn vừa chọn.
-//  - Giữa các mục là VÀ; chọn nhiều giá trị trong một mục (VD: Tiền mặt + Chuyển khoản) là HOẶC.
+//  - Thời gian luôn VÀ. Các mục còn lại nối VÀ / HOẶC theo công tắc "Kết hợp các mục".
+//  - Chọn nhiều giá trị trong một mục (VD: Tiền mặt + Chuyển khoản) là HOẶC.
 //  - Tổng tiền: chọn "Bằng / Lớn hơn / Nhỏ hơn / Lớn hơn hoặc bằng / Nhỏ hơn hoặc bằng" một số tiền,
 //    hoặc "Trong khoảng" từ ... đến ... (>= VÀ <=).
 //  - Đóng khung khi đang lọc: hiện các nhãn "Hẹn lấy: Hôm nay ✕"... để bỏ nhanh từng điều kiện.
@@ -136,9 +139,15 @@ export default function AdvancedOrderFilter({ open, onClose, filters, onApply, r
           </div>
 
           <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "8px", marginTop: "16px", paddingTop: "14px", borderTop: "1px solid #eef0f3", flexWrap: "wrap" }}>
-            <span style={{ fontSize: "12px", color: "#64748b", marginRight: "auto" }}>
-              Giữa các mục: <b style={{ color: "#334155" }}>VÀ</b> · Chọn nhiều trong một mục: <b style={{ color: "#d97706" }}>HOẶC</b>
-            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginRight: "auto", fontSize: "12px", color: "#64748b" }}>
+              <span style={{ fontSize: "12.5px", fontWeight: "700", color: "#334155" }}>Kết hợp các mục</span>
+              {MODES.map((m) => (
+                <button key={m.key} type="button" className={`tab-pill-btn ${(draft.mode || "all") === m.key ? "active" : ""}`} style={{ ...chip, fontWeight: "800", minWidth: "60px" }} aria-pressed={(draft.mode || "all") === m.key} onClick={() => set({ mode: m.key })}>
+                  {m.label}
+                </button>
+              ))}
+              <span>· Thời gian luôn <b style={{ color: "#334155" }}>VÀ</b> · Chọn nhiều trong một mục: <b style={{ color: "#d97706" }}>HOẶC</b></span>
+            </div>
             {error ? (
               <span style={{ fontSize: "12.5px", color: "#e11d48", fontWeight: "600" }}>{error}</span>
             ) : dirty ? (
@@ -160,7 +169,11 @@ export default function AdvancedOrderFilter({ open, onClose, filters, onApply, r
           <span style={{ fontWeight: "700" }}>Đang lọc:</span>
           {applied.map((c, i) => (
             <Fragment key={c.key}>
-              {i > 0 && <span style={{ fontSize: "11px", fontWeight: "800", color: "#94a3b8" }}>VÀ</span>}
+              {i > 0 && (
+                <span style={{ fontSize: "11px", fontWeight: "800", color: chipJoinWord(filters, applied, i) === "HOẶC" ? "#d97706" : "#94a3b8" }}>
+                  {chipJoinWord(filters, applied, i)}
+                </span>
+              )}
               <span className="badge-pill pink" style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", fontWeight: "700" }}>
                 {c.label}
                 <button type="button" aria-label={`Bỏ lọc ${c.label}`} onClick={() => onApply({ ...filters, ...c.clear })} style={{ border: "none", background: "none", padding: 0, cursor: "pointer", color: "inherit", display: "inline-flex" }}>

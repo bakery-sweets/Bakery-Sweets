@@ -1,6 +1,8 @@
 // Logic bộ lọc đơn hàng (không có giao diện): đổi lựa chọn của nhân viên thành điều kiện gửi lên
 // POST /admin/orders/query.
-//   - Giữa các mục (thời gian, thanh toán, mã đơn, bánh, tiền) -> VÀ
+//   - Thời gian luôn là phạm vi                               -> VÀ
+//   - Giữa các mục còn lại (thanh toán, mã đơn, bánh, tiền)    -> VÀ hoặc HOẶC theo công tắc "Kết hợp các mục" (mode all / any)
+//       VD: Tháng này + (Momo HOẶC Tổng tiền > 500000) -> pickup_time trong tháng AND (payment_method = Momo OR final_cost > 500000)
 //   - Chọn nhiều giá trị trong một mục (Tiền mặt, Momo)        -> HOẶC (op "in" = IN (...))
 //   - Tổng tiền: =, >, <, >=, <= một giá trị, hoặc "từ ... đến ..." (>= VÀ <=)
 //   (HOẶC còn có ở ô tìm nhanh: gõ nhiều mã đơn / SĐT cách nhau dấu phẩy)
@@ -19,7 +21,14 @@ export const EMPTY_FILTERS = {
   costFrom: "",
   costTo: "",
   costValue: "",
+  mode: "all",              // Kết hợp các mục (trừ thời gian): "all" = VÀ | "any" = HOẶC
 };
+
+export const MODES = [
+  { key: "all", label: "VÀ" },
+  { key: "any", label: "HOẶC" },
+];
+const modeWord = (f) => (f.mode === "any" ? "HOẶC" : "VÀ");
 
 // Phép so sánh tổng tiền: value là phép gửi lên máy chủ, label là chữ hiện cho nhân viên
 export const COST_OPS = [
@@ -86,9 +95,19 @@ function costLabel(f) {
   return `Tổng tiền ${op} ${money(f.costValue)}`;
 }
 
-// Câu mô tả bộ lọc: "Đặt: Tháng này VÀ Tiền mặt hoặc Momo VÀ Tổng tiền lớn hơn 500.000đ"
+// Câu mô tả bộ lọc: "Hẹn lấy: Tháng này VÀ (Momo HOẶC Tổng tiền lớn hơn 500.000đ)"
 export function describeFilters(f) {
-  return activeChips(f).map((chip) => chip.label).join(" VÀ ");
+  const chips = activeChips(f);
+  const time = chips.filter((chip) => chip.key === "date").map((chip) => chip.label);
+  const others = chips.filter((chip) => chip.key !== "date").map((chip) => chip.label);
+  const rest = others.join(` ${modeWord(f)} `);
+  const grouped = f.mode === "any" && others.length > 1 && time.length ? `(${rest})` : rest;
+  return [...time, grouped].filter(Boolean).join(" VÀ ");
+}
+
+// Chữ nối đứng trước nhãn thứ i trên dòng "Đang lọc": sau nhãn thời gian luôn là VÀ, còn lại theo công tắc
+export function chipJoinWord(f, chips, i) {
+  return chips[i - 1].key === "date" ? "VÀ" : modeWord(f);
 }
 
 // Lỗi nhập liệu để hiện ngay trong ô chọn ("" là hợp lệ)
@@ -106,24 +125,38 @@ export function filterError(f) {
 
 const c = (field, op, value) => ({ field, op, value });
 
-// Dãy điều kiện gửi lên máy chủ, các điều kiện nối VÀ với nhau
-export function toConditions(f) {
-  const conds = [];
-  const range = dateRange(f);
-  if (range?.[0]) conds.push(c(f.dateField, ">=", range[0]));
-  if (range?.[1]) conds.push(c(f.dateField, "<=", range[1]));
-  if (f.methods.length) conds.push(c("payment_method", "in", f.methods));
-  if (f.payStatus.length) conds.push(c("payment_status", "in", f.payStatus));
+// Các mục trừ thời gian, mỗi mục một nhóm; trong nhóm luôn nối VÀ (VD: tiền từ ... VÀ đến ...)
+function conditionGroups(f) {
+  const groups = [];
+  if (f.methods.length) groups.push([c("payment_method", "in", f.methods)]);
+  if (f.payStatus.length) groups.push([c("payment_status", "in", f.payStatus)]);
   const code = f.code.trim().replace(/^#/, "");
-  if (code) conds.push(c("order_code", "contains", code));
-  if (f.product.trim()) conds.push(c("product_name", "contains", f.product.trim()));
+  if (code) groups.push([c("order_code", "contains", code)]);
+  if (f.product.trim()) groups.push([c("product_name", "contains", f.product.trim())]);
+  const cost = [];
   if ((f.costOp || "range") === "range") {
-    if (f.costFrom !== "") conds.push(c("final_cost", ">=", String(f.costFrom)));
-    if (f.costTo !== "") conds.push(c("final_cost", "<=", String(f.costTo)));
+    if (f.costFrom !== "") cost.push(c("final_cost", ">=", String(f.costFrom)));
+    if (f.costTo !== "") cost.push(c("final_cost", "<=", String(f.costTo)));
   } else if (f.costValue !== "" && f.costValue != null) {
-    conds.push(c("final_cost", f.costOp, String(f.costValue)));
+    cost.push(c("final_cost", f.costOp, String(f.costValue)));
   }
-  return conds.map((cond) => ({ join: "and", ...cond }));
+  if (cost.length) groups.push(cost);
+  return groups;
+}
+
+// Dãy điều kiện phẳng gửi lên máy chủ; máy chủ tính VÀ trước HOẶC (giống SQL).
+//  - VÀ:   T1 VÀ T2 VÀ A VÀ B
+//  - HOẶC: chép thời gian vào từng nhánh: (T1 VÀ T2 VÀ A) HOẶC (T1 VÀ T2 VÀ B) = thời gian VÀ (A HOẶC B)
+export function toConditions(f) {
+  const range = dateRange(f);
+  const time = [];
+  if (range?.[0]) time.push(c(f.dateField, ">=", range[0]));
+  if (range?.[1]) time.push(c(f.dateField, "<=", range[1]));
+  const groups = conditionGroups(f);
+  if (f.mode === "any" && groups.length > 1) {
+    return groups.flatMap((g, gi) => [...time, ...g].map((cond, i) => ({ join: i === 0 && gi > 0 ? "or" : "and", ...cond })));
+  }
+  return [...time, ...groups.flat()].map((cond) => ({ join: "and", ...cond }));
 }
 
 // Từng điều kiện đang lọc thành một nhãn có nút ✕: { key, label, clear: phần cần đặt lại khi bỏ nhãn }

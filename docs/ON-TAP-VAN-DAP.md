@@ -437,7 +437,7 @@ Giao diện: nút **Lọc nâng cao** cạnh ô tìm kiếm mở một **khung r
 
 Tách 2 file: [orderFilters.js](../web/frontend/src/admin/components/orderFilters.js) (logic thuần: `toConditions`, `dateRange`, `filterError`, `activeChips`) và [AdvancedOrderFilter.jsx](../web/frontend/src/admin/components/AdvancedOrderFilter.jsx) (giao diện).
 
-Quy tắc giống phần mềm thật: **giữa các mục luôn là VÀ, trong một mục chọn nhiều là HOẶC.** Cô hỏi AND / OR / = thì chỉ vào `toConditions`:
+Quy tắc: **thời gian luôn VÀ; các mục còn lại nối VÀ hoặc HOẶC theo công tắc "Kết hợp các mục"; trong một mục chọn nhiều là HOẶC.** Giao diện có ghi chú ngay trong khung lọc, và dòng "Đang lọc" hiện chữ nối VÀ / HOẶC giữa các nhãn. Cô hỏi AND / OR / = thì chỉ vào `toConditions`:
 
 | Người dùng thao tác | Thành điều kiện | SQL |
 |---|---|---|
@@ -446,7 +446,7 @@ Quy tắc giống phần mềm thật: **giữa các mục luôn là VÀ, trong 
 | Chỉ chọn "Chưa thanh toán" | `payment_status in ["Unpaid"]` | `payment_status = 'Unpaid'` (**=**) |
 | Hôm nay / Tháng này / Tùy chọn | `>= ngày đầu` và `<= ngày cuối` | `>= 'đầu 00:00' AND < 'cuối + 1 ngày'` |
 
-Backend vẫn giữ khả năng nối **OR giữa các mục** (VÀ tính trước HOẶC, hàm `build_where`) — dùng khi cần, giao diện không lộ ra để tránh rối. Đã kiểm chứng 4 tình huống thật (VD. "đặt tháng này + Tiền mặt hoặc Chuyển khoản + Đã thanh toán" = 153 đơn) khớp SQL viết tay.
+**HOẶC giữa các mục** (công tắc = HOẶC): `toConditions` chép điều kiện thời gian vào từng nhánh rồi đánh `join: "or"` ở đầu nhánh, vì backend (`build_where`) tính VÀ trước HOẶC: `(T AND Momo) OR (T AND tiền > 500000)` = `T AND (Momo OR tiền > 500000)`. VD "Tháng này + Momo HOẶC Tổng tiền lớn hơn 500.000" = 5 đơn (3 Momo, 2 tiền mặt > 500k), khớp SQL viết tay.
 
 Backend vẫn hỗ trợ thêm các trường khác (SĐT, hình thức thanh toán, số lượng, ngày lấy bánh, phép `=`, `≠`, "không chứa"...) — giao diện chỉ dùng phần cần thiết.
 
@@ -465,6 +465,6 @@ Backend vẫn hỗ trợ thêm các trường khác (SĐT, hình thức thanh to
 - **HOẶC (tự động, không cần bấm):**
   - Ô tìm nhanh gõ nhiều giá trị cách nhau dấu phẩy: `DH001, DH005, 0903998877` → đơn có mã này **hoặc** mã kia **hoặc** SĐT kia (đối soát cuối ngày, khách gửi nhiều mã).
   - Chọn nhiều nút trong một mục: Tiền mặt + Chuyển khoản → `payment_method IN (...)`.
-- **VÀ:** các mục khác nhau trong Lọc nâng cao (thời gian, thanh toán, mã đơn, bánh, tổng tiền).
+- **VÀ / HOẶC giữa các mục:** công tắc "Kết hợp các mục" ở đáy khung Lọc nâng cao (thời gian luôn VÀ). VD chọn HOẶC: Momo HOẶC Tổng tiền lớn hơn 500.000.
 - **= / > / < / ≥ / ≤:** ô chọn phép so sánh ở **Tổng tiền**, hiện bằng chữ cho nhân viên: Bằng (`=`), Lớn hơn (`>`), Nhỏ hơn (`<`), Lớn hơn hoặc bằng (`>=`), Nhỏ hơn hoặc bằng (`<=`), Trong khoảng (`>= VÀ <=`). Bảng `COST_OPS` trong `orderFilters.js` nối chữ với phép gửi lên máy chủ. VD chọn "Lớn hơn" 500000 → `final_cost > 500000`.
 - Code: `toConditions` ([orderFilters.js](../web/frontend/src/admin/components/orderFilters.js)) → `build_where` + `_quick_search` ([order_search_service.py](../web/backend/app/services/admin/order_search_service.py)).
