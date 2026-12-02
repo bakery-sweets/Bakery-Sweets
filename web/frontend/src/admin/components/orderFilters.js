@@ -1,6 +1,7 @@
 // Logic bộ lọc đơn hàng (không có giao diện): đổi lựa chọn của nhân viên thành điều kiện gửi lên
-// POST /admin/orders/search.
-//   - Giữa các mục (thời gian, thanh toán, mã đơn...)        -> VÀ   (join "and")
+// POST /admin/orders/query.
+//   - Giữa các mục (thời gian, thanh toán, mã đơn...)        -> VÀ hoặc HOẶC tùy lựa chọn "Đơn phải thỏa"
+//                                                               (mode "all" -> join "and", "any" -> join "or")
 //   - Chọn nhiều giá trị trong một mục (Tiền mặt, Momo)      -> HOẶC (op "in" = IN (...))
 //   - Một giá trị duy nhất (chỉ chọn "Chưa thanh toán")       -> =    (IN 1 phần tử = phép bằng)
 //   - Khoảng "từ ... đến ..."                                -> >= VÀ <=
@@ -17,7 +18,10 @@ export const EMPTY_FILTERS = {
   product: "",
   costFrom: "",
   costTo: "",
+  mode: "all",              // Giữa các mục: "all" = thỏa tất cả (VÀ) | "any" = thỏa ít nhất 1 (HOẶC)
 };
+
+export const MODE_JOIN_WORD = { all: "VÀ", any: "HOẶC" };
 
 export const DATE_FIELDS = { pickup_time: "Hẹn lấy", order_date: "Đặt" };
 export const DATE_PRESETS = [
@@ -69,7 +73,8 @@ export function moreLabel(f) {
   if (f.costFrom !== "" || f.costTo !== "") parts.push(rangeText(f.costFrom, f.costTo, (v) => formatVND(v, "đ")));
   return parts.join(" · ");
 }
-export const describeFilters = (f) => [dateLabel(f), payLabel(f), moreLabel(f)].filter(Boolean).join(" · ");
+// Câu mô tả bộ lọc, các mục nối bằng "VÀ" / "HOẶC" theo chế độ đang chọn
+export const describeFilters = (f) => activeChips(f).map((c) => c.label).join(` ${MODE_JOIN_WORD[f.mode || "all"]} `);
 
 // Lỗi nhập liệu để hiện ngay trong ô chọn ("" là hợp lệ)
 export function filterError(f) {
@@ -80,21 +85,33 @@ export function filterError(f) {
   return "";
 }
 
-export function toConditions(f) {
-  const conds = [];
-  const add = (field, op, value) => conds.push({ join: "and", field, op, value });
+// Mỗi mục là một nhóm điều kiện; trong nhóm luôn nối VÀ (VD: từ ngày ... VÀ đến ngày ...)
+function conditionGroups(f) {
+  const groups = [];
+  const c = (field, op, value) => ({ field, op, value });
 
   const range = dateRange(f);
-  if (range?.[0]) add(f.dateField, ">=", range[0]);
-  if (range?.[1]) add(f.dateField, "<=", range[1]);
-  if (f.methods.length) add("payment_method", "in", f.methods);
-  if (f.payStatus.length) add("payment_status", "in", f.payStatus);
+  const date = [];
+  if (range?.[0]) date.push(c(f.dateField, ">=", range[0]));
+  if (range?.[1]) date.push(c(f.dateField, "<=", range[1]));
+  if (date.length) groups.push(date);
+  if (f.methods.length) groups.push([c("payment_method", "in", f.methods)]);
+  if (f.payStatus.length) groups.push([c("payment_status", "in", f.payStatus)]);
   const code = f.code.trim().replace(/^#/, "");
-  if (code) add("order_code", "contains", code);
-  if (f.product.trim()) add("product_name", "contains", f.product.trim());
-  if (f.costFrom !== "") add("final_cost", ">=", String(f.costFrom));
-  if (f.costTo !== "") add("final_cost", "<=", String(f.costTo));
-  return conds;
+  if (code) groups.push([c("order_code", "contains", code)]);
+  if (f.product.trim()) groups.push([c("product_name", "contains", f.product.trim())]);
+  const cost = [];
+  if (f.costFrom !== "") cost.push(c("final_cost", ">=", String(f.costFrom)));
+  if (f.costTo !== "") cost.push(c("final_cost", "<=", String(f.costTo)));
+  if (cost.length) groups.push(cost);
+  return groups;
+}
+
+// Điều kiện đầu mỗi nhóm nối với nhóm trước bằng VÀ / HOẶC theo chế độ; các điều kiện còn lại trong nhóm nối VÀ.
+// Máy chủ tính VÀ trước HOẶC (giống SQL) nên "A1 VÀ A2 HOẶC B" = (A1 VÀ A2) HOẶC B: khoảng từ - đến luôn đi cùng nhau.
+export function toConditions(f) {
+  const join = f.mode === "any" ? "or" : "and";
+  return conditionGroups(f).flatMap((group) => group.map((cond, i) => ({ join: i === 0 ? join : "and", ...cond })));
 }
 
 // Từng điều kiện đang lọc thành một nhãn có nút ✕: { key, label, clear: phần cần đặt lại khi bỏ nhãn }

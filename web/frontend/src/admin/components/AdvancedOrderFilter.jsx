@@ -1,18 +1,26 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   DATE_FIELDS,
   DATE_PRESETS,
   EMPTY_FILTERS,
   METHOD_OPTIONS,
   PAY_STATUS_OPTIONS,
+  MODE_JOIN_WORD,
   activeChips,
+  describeFilters,
   filterError,
 } from "./orderFilters";
 
 // Khung "Lọc nâng cao" của trang đơn hàng (chỉ giữ lựa chọn; trang danh sách gửi điều kiện lên POST /admin/orders/query).
 //  - Mở khung: mọi lựa chọn chỉ nằm trong bản nháp, bấm "Áp dụng" mới lọc.
 //    Đóng khung bằng ✕ mà không áp dụng thì bỏ các lựa chọn vừa chọn.
-//  - Đóng khung khi đang lọc: hiện các nhãn "Hẹn lấy: Hôm nay ✕"... để bỏ nhanh từng điều kiện.
+//  - "Đơn phải thỏa": Tất cả điều kiện (các mục nối VÀ) hoặc Ít nhất 1 điều kiện (các mục nối HOẶC).
+//  - Đóng khung khi đang lọc: hiện các nhãn "Hẹn lấy: Hôm nay ✕"... nối bằng VÀ / HOẶC, bỏ nhanh từng điều kiện.
+
+const MODES = [
+  { key: "all", label: "Tất cả điều kiện (VÀ)" },
+  { key: "any", label: "Ít nhất 1 điều kiện (HOẶC)" },
+];
 
 const chip = { padding: "5px 12px", fontSize: "12.5px" };
 const input = { height: "34px", width: "100%", padding: "0 10px", border: "1px solid #e2e8f0", borderRadius: "8px", fontSize: "13px", fontFamily: "inherit", background: "#fff", boxSizing: "border-box", minWidth: 0 };
@@ -63,6 +71,8 @@ export default function AdvancedOrderFilter({ open, onClose, filters, onApply, r
     onClose();
   };
   const applied = activeChips(filters);
+  const draftCount = activeChips(draft).length;
+  const joinWord = MODE_JOIN_WORD[filters.mode || "all"];
 
   return (
     <>
@@ -118,7 +128,29 @@ export default function AdvancedOrderFilter({ open, onClose, filters, onApply, r
             </section>
           </div>
 
-          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "8px", marginTop: "16px", flexWrap: "wrap" }}>
+          {/* Cách nối các mục: VÀ (thỏa tất cả) / HOẶC (thỏa ít nhất 1) */}
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "16px", paddingTop: "14px", borderTop: "1px solid #eef0f3" }}>
+            <span style={{ fontSize: "12.5px", fontWeight: "700", color: "#334155" }}>Đơn phải thỏa</span>
+            {MODES.map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                className={`tab-pill-btn ${draft.mode === m.key ? "active" : ""}`}
+                style={chip}
+                aria-pressed={draft.mode === m.key}
+                onClick={() => set({ mode: m.key })}
+              >
+                {m.label}
+              </button>
+            ))}
+            <span style={{ fontSize: "12px", color: "#94a3b8", flexBasis: "100%" }}>
+              {draftCount >= 2
+                ? <>Sẽ lọc: <strong style={{ color: "#475569" }}>{describeFilters(draft)}</strong></>
+                : "Chọn từ 2 mục trở lên (VD: Tiền mặt và Chưa thanh toán) để kết hợp bằng VÀ / HOẶC."}
+            </span>
+          </div>
+
+          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "8px", marginTop: "14px", flexWrap: "wrap" }}>
             {error ? (
               <span style={{ fontSize: "12.5px", color: "#e11d48", fontWeight: "600", marginRight: "auto" }}>{error}</span>
             ) : dirty ? (
@@ -138,13 +170,16 @@ export default function AdvancedOrderFilter({ open, onClose, filters, onApply, r
       {!open && applied.length > 0 && (
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "14px", fontSize: "12.5px", color: "#64748b" }}>
           <span style={{ fontWeight: "700" }}>Đang lọc:</span>
-          {applied.map((c) => (
-            <span key={c.key} className="badge-pill pink" style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", fontWeight: "700" }}>
-              {c.label}
-              <button type="button" aria-label={`Bỏ lọc ${c.label}`} onClick={() => onApply({ ...filters, ...c.clear })} style={{ border: "none", background: "none", padding: 0, cursor: "pointer", color: "inherit", display: "inline-flex" }}>
-                <ion-icon name="close-circle"></ion-icon>
-              </button>
-            </span>
+          {applied.map((c, i) => (
+            <Fragment key={c.key}>
+              {i > 0 && <span style={{ fontSize: "11px", fontWeight: "800", color: filters.mode === "any" ? "#d97706" : "#94a3b8" }}>{joinWord}</span>}
+              <span className="badge-pill pink" style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "12px", fontWeight: "700" }}>
+                {c.label}
+                <button type="button" aria-label={`Bỏ lọc ${c.label}`} onClick={() => onApply({ ...filters, ...c.clear })} style={{ border: "none", background: "none", padding: 0, cursor: "pointer", color: "inherit", display: "inline-flex" }}>
+                  <ion-icon name="close-circle"></ion-icon>
+                </button>
+              </span>
+            </Fragment>
           ))}
           {resultCount != null && <span>— <strong style={{ color: "#1e293b" }}>{resultCount}</strong> đơn khớp</span>}
           <button type="button" onClick={() => onApply(EMPTY_FILTERS)} style={{ border: "none", background: "none", color: "#db2777", fontWeight: "700", cursor: "pointer", fontSize: "12.5px", padding: 0 }}>
