@@ -170,3 +170,13 @@ coverage.xml
 *.cover
 *.py,cover
 htmlcov/
+
+# ------------------------------------------------------------------------------
+# 11. Docker & Tài liệu Markdown
+# ------------------------------------------------------------------------------
+*.md
+docker-compose.yml
+docker-compose.*.yml
+Dockerfile
+*.dockerfile
+.dockerignore
