@@ -9,6 +9,7 @@ class CategoryIn(BaseModel):
     @field_validator("category_name")
     @classmethod
     def name_not_blank(cls, v: str) -> str:
+        """Bỏ khoảng trắng hai đầu tên danh mục; tên rỗng thì báo lỗi."""
         v = v.strip()
         if not v:
             raise ValueError("Tên danh mục không được để trống")
@@ -17,6 +18,7 @@ class CategoryIn(BaseModel):
     @field_validator("description")
     @classmethod
     def blank_to_none(cls, v: Optional[str]) -> Optional[str]:
+        """Bỏ khoảng trắng hai đầu mô tả; mô tả rỗng thì đổi thành `None`."""
         return v.strip() or None if v else None
 
 class CategoryOut(BaseModel):

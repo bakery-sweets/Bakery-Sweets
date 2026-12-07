@@ -27,6 +27,7 @@ OPEN_TIME = time(7, 30)
 CLOSE_TIME = time(21, 30)
 
 def _validate_pickup_time(pickup_time: Optional[datetime]) -> Optional[datetime]:
+    """Kiểm tra giờ lấy bánh (đổi về giờ VN): sau hiện tại, trong 30 ngày tới, trong giờ mở cửa."""
     if pickup_time is None:
         return None
     if pickup_time.tzinfo is not None:
@@ -45,6 +46,7 @@ def _validate_pickup_time(pickup_time: Optional[datetime]) -> Optional[datetime]
 class ClientOrderService:
     @staticmethod
     def create_order(db: Session, customer_id: int, data: CheckoutRequest) -> Order:
+        """Đặt hàng một commit: khóa tồn kho theo thứ tự, giá `PriceBook`, `resolve_voucher(lock=True)`; phát `new_order`."""
         pickup_time = _validate_pickup_time(data.pickup_time)
         order_code = generate_order_code(db)
 
@@ -234,10 +236,12 @@ class ClientOrderService:
 
     @staticmethod
     def get_my_orders(db: Session, customer_id: int) -> List[Order]:
+        """Lịch sử đơn của khách, đơn mới nhất lên trước."""
         return db.query(Order).filter(Order.customer_id == customer_id).order_by(Order.order_id.desc()).all()
 
     @staticmethod
     def get_order_by_id(db: Session, customer_id: int, order_id: int) -> Order:
+        """Lấy một đơn của chính khách đó; không có hoặc thuộc người khác thì ném `NotFoundError`."""
         order = db.query(Order).filter(Order.order_id == order_id, Order.customer_id == customer_id).first()
         if not order:
             raise NotFoundError("Không tìm thấy đơn hàng này")
@@ -255,6 +259,7 @@ class ClientOrderService:
 
     @staticmethod
     def cancel_order(db: Session, customer_id: int, order_id: int, note: Optional[str] = None) -> Order:
+        """Khách hủy đơn còn Pending: khóa đơn, hoàn kho, trả mã dùng 1 lần, ghi log; phát `order_updated`."""
         order = db.query(Order).filter(
             Order.order_id == order_id, Order.customer_id == customer_id
         ).with_for_update().first()

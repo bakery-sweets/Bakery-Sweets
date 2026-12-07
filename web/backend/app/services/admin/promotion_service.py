@@ -11,10 +11,12 @@ from app.schemas.admin.promotion import PromotionInput
 class AdminPromotionService:
     @staticmethod
     def get_all(db: Session) -> List[Promotion]:
+        """Danh sách voucher chương trình, voucher mới nhất lên trước."""
         return db.query(Promotion).order_by(Promotion.promotion_id.desc()).all()
 
     @staticmethod
     def get_by_id(db: Session, promotion_id: int) -> Promotion:
+        """Lấy một voucher chương trình theo mã số; không có thì ném `NotFoundError`."""
         promo = db.query(Promotion).filter(Promotion.promotion_id == promotion_id).first()
         if not promo:
             raise NotFoundError("Không tìm thấy voucher")
@@ -22,6 +24,7 @@ class AdminPromotionService:
 
     @staticmethod
     def used_counts(db: Session) -> Dict[int, int]:
+        """Số lượt đã dùng của từng voucher, dạng {promotion_id: số đơn chưa bị hủy}."""
         # Đếm giống ClientPromotionService: đơn đã hủy không tính lượt dùng
         rows = (
             db.query(Order.promotion_id, func.count(Order.order_id))
@@ -33,6 +36,7 @@ class AdminPromotionService:
 
     @staticmethod
     def _validate(db: Session, data: PromotionInput, promotion_id: Optional[int] = None) -> str:
+        """Kiểm tra mã không trùng (kể cả mã dùng 1 lần), ngày và các bậc; trả về mã đã viết hoa."""
         code = data.promotion_code.strip().upper()
         if not code:
             raise BadRequestError("Vui lòng nhập mã voucher")
@@ -53,6 +57,7 @@ class AdminPromotionService:
 
     @staticmethod
     def _apply(promo: Promotion, data: PromotionInput, code: str) -> None:
+        """Chép dữ liệu form vào `promo` và tạo lại các bậc giảm, sắp theo giá trị đơn tối thiểu."""
         promo.promotion_code = code
         promo.promotion_name = data.promotion_name.strip()
         promo.description = data.description.strip() if data.description and data.description.strip() else None
@@ -72,6 +77,7 @@ class AdminPromotionService:
 
     @staticmethod
     def create(db: Session, data: PromotionInput) -> Promotion:
+        """Tạo voucher chương trình mới cùng các bậc giảm sau khi kiểm tra hợp lệ."""
         code = AdminPromotionService._validate(db, data)
         promo = Promotion()
         AdminPromotionService._apply(promo, data, code)
@@ -82,6 +88,7 @@ class AdminPromotionService:
 
     @staticmethod
     def update(db: Session, promotion_id: int, data: PromotionInput) -> Promotion:
+        """Sửa voucher chương trình: xóa hết bậc giảm cũ (flush) rồi ghi lại theo dữ liệu mới."""
         promo = AdminPromotionService.get_by_id(db, promotion_id)
         code = AdminPromotionService._validate(db, data, promotion_id)
         # Xóa hẳn các bậc cũ trước khi thêm lại (khóa chính gồm promotion_id + min_order_value)
@@ -94,6 +101,7 @@ class AdminPromotionService:
 
     @staticmethod
     def update_status(db: Session, promotion_id: int, status: str) -> Promotion:
+        """Đổi trạng thái voucher (tạm dừng thay cho xóa, vì voucher đã gắn với hóa đơn)."""
         promo = AdminPromotionService.get_by_id(db, promotion_id)
         promo.status = status
         db.commit()

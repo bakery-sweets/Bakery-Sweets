@@ -66,6 +66,7 @@ class AdminStatsService:
 
         # 3. Nhịp độ theo khung giờ (giờ đặt hoặc giờ hẹn lấy rơi vào khung) — mỗi khung 2 cột SUM(CASE ...)
         def in_slot(a: int, b: int):
+            """Điều kiện SQL: giờ đặt hoặc giờ hẹn lấy của đơn nằm trong khung [a, b)."""
             return or_(
                 and_(extract("hour", Order.order_date) >= a, extract("hour", Order.order_date) < b),
                 and_(extract("hour", Order.pickup_time) >= a, extract("hour", Order.pickup_time) < b),

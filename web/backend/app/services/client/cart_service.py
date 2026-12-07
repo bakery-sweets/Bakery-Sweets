@@ -12,6 +12,7 @@ from app.services.realtime_service import RealtimeService
 
 
 def _notify_cart_changed(user: User) -> None:
+    """Phát `cart_updated` tới mọi thiết bị và tab của tài khoản để tải lại giỏ."""
     # Báo các thiết bị khác của cùng tài khoản (thiết bị / tab Web khác) tải lại giỏ hàng
     RealtimeService.to_user(user.phone, "cart_updated")
 
@@ -19,6 +20,7 @@ def _notify_cart_changed(user: User) -> None:
 class ClientCartService:
     @staticmethod
     def get_cart_summary(db: Session, user: User) -> CartSummaryOut:
+        """Giỏ của khách kèm giá bán thực tế (đã trừ ưu đãi sản phẩm qua `PriceBook`), tồn kho, tổng tiền."""
         customer_id = require_customer_id(user)
         cart_items = db.query(Cart).filter(Cart.customer_id == customer_id).all()
         items_out: List[CartItemOut] = []
@@ -62,6 +64,7 @@ class ClientCartService:
 
     @staticmethod
     def add_item(db: Session, user: User, data: CartItemAdd) -> Cart:
+        """Thêm bánh vào giỏ (cộng dồn nếu đã có); kiểm tra còn bán và đủ tồn kho; phát `cart_updated`."""
         customer_id = require_customer_id(user)
         # Kiểm tra sản phẩm và biến thể kích cỡ
         ps = db.query(ProductSize).filter(
@@ -105,6 +108,7 @@ class ClientCartService:
 
     @staticmethod
     def update_quantity(db: Session, user: User, cart_id: int, quantity: int) -> Optional[Cart]:
+        """Đổi số lượng một món (≤ 0 thì xóa); vượt tồn kho thì `OutOfStockError`; phát `cart_updated`."""
         customer_id = require_customer_id(user)
         item = db.query(Cart).filter(Cart.cart_id == cart_id, Cart.customer_id == customer_id).first()
         if not item:
@@ -133,6 +137,7 @@ class ClientCartService:
 
     @staticmethod
     def remove_item(db: Session, user: User, cart_id: int) -> None:
+        """Xóa một món khỏi giỏ (chỉ trong giỏ của chính khách đó); phát `cart_updated`."""
         customer_id = require_customer_id(user)
         item = db.query(Cart).filter(Cart.cart_id == cart_id, Cart.customer_id == customer_id).first()
         if not item:
@@ -143,6 +148,7 @@ class ClientCartService:
 
     @staticmethod
     def clear_cart(db: Session, user: User) -> None:
+        """Xóa toàn bộ giỏ hàng của khách; phát `cart_updated`."""
         db.query(Cart).filter(Cart.customer_id == require_customer_id(user)).delete()
         db.commit()
         _notify_cart_changed(user)

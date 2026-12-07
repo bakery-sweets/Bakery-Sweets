@@ -47,7 +47,7 @@ export const adminCategoriesApi = {
 };
 
 export const adminOrdersApi = {
-  // Một trang đơn hàng + số đơn từng tab: { tab, page, page_size, keyword, conditions }
+  // Một trang đơn hàng + số đơn từng tab: { tab, page, page_size, keyword, filters }
   query: (body) => axiosClient.post("/admin/orders/query", body),
   updateStatus: (id, status, note) => axiosClient.patch(`/admin/orders/${id}/status`, { status, note }),
   confirmPayment: (id, note) => axiosClient.patch(`/admin/orders/${id}/payment`, { note }),

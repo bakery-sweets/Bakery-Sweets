@@ -21,6 +21,7 @@ def list_promotions(
     db: Session = Depends(get_db),
     current_user: Optional[User] = Depends(get_optional_current_user),
 ):
+    """Voucher chương trình đang hiệu lực; khách đã đăng nhập thì tính cả lượt mình đã dùng."""
     promos = ClientPromotionService.get_promotions(db, current_user=current_user)
     return ResponseBase(data=promos)
 
@@ -30,6 +31,7 @@ def apply_promotion(
     db: Session = Depends(get_db),
     current_user: Optional[User] = Depends(get_optional_current_user),
 ):
+    """Kiểm tra mã và tính thử mức giảm cho số tiền đơn; chỉ xem trước, lúc đặt hàng server tính lại."""
     customer_id = current_user.customer.customer_id if (current_user and current_user.customer) else None
     applied = ClientPromotionService.resolve_voucher(
         db=db,
@@ -50,6 +52,7 @@ def list_saved_vouchers(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
+    """Ví voucher: các mã dùng 1 lần khách đã lưu và còn dùng được, mã lưu gần nhất lên trước."""
     saved = SavedVoucherService.get_saved(db, require_customer_id(user))
     return ResponseBase(data=[SavedVoucherService.to_out(s) for s in saved])
 
@@ -59,6 +62,7 @@ def save_voucher(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
+    """Lưu mã dùng 1 lần còn hiệu lực vào ví; mã đã lưu thì đưa lên đầu ví."""
     saved = SavedVoucherService.save(db, require_customer_id(user), data.code)
     return ResponseBase(message="Đã lưu mã vào tài khoản", data=SavedVoucherService.to_out(saved))
 
@@ -68,5 +72,6 @@ def remove_saved_voucher(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
+    """Xóa một mã khỏi ví voucher của khách."""
     SavedVoucherService.remove(db, require_customer_id(user), voucher_id)
     return ResponseBase(message="Đã xóa mã khỏi danh sách đã lưu")

@@ -27,6 +27,7 @@ class AdminUserCreateIn(BaseModel):
     @field_validator("phone", mode="before")
     @classmethod
     def validate_phone(cls, v):
+        """Bỏ khoảng trắng trong SĐT; bắt buộc đúng 10 chữ số, bắt đầu bằng 0."""
         phone = re.sub(r"\s+", "", str(v or ""))
         if not PHONE_PATTERN.match(phone):
             raise PydanticCustomError("phone_format", "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0")
@@ -35,11 +36,13 @@ class AdminUserCreateIn(BaseModel):
     @field_validator("email", mode="before")
     @classmethod
     def normalize_email(cls, v):
+        """Chuẩn hóa email: bỏ khoảng trắng hai đầu, đổi về chữ thường."""
         return str(v or "").strip().lower()
 
     @field_validator("first_name", "last_name", mode="before")
     @classmethod
     def strip_name(cls, v):
+        """Bỏ khoảng trắng hai đầu họ và tên."""
         return str(v or "").strip()
 
 class UserStatusUpdateIn(BaseModel):
@@ -56,11 +59,13 @@ class AdminUserUpdateIn(BaseModel):
     @field_validator("email", mode="before")
     @classmethod
     def normalize_email(cls, v):
+        """Chuẩn hóa email (bỏ khoảng trắng, chữ thường); không gửi email thì giữ `None`."""
         return str(v).strip().lower() if v else None
 
     @field_validator("first_name", "last_name", mode="before")
     @classmethod
     def strip_names(cls, v):
+        """Bỏ khoảng trắng họ và tên; không gửi thì giữ `None`, gửi chuỗi rỗng thì báo lỗi."""
         if v is None:
             return None
         name = str(v).strip()

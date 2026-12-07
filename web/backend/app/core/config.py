@@ -19,6 +19,7 @@ class Settings(BaseSettings):
 
     @property
     def DATABASE_URL(self) -> str:
+        """Chuỗi kết nối MariaDB cho SQLAlchemy (driver pymysql, bảng mã utf8mb4)."""
         return f"mysql+pymysql://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?charset=utf8mb4"
 
     # Security Settings

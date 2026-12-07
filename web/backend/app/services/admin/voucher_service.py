@@ -16,6 +16,7 @@ CODE_LENGTH = 8
 
 
 def _random_code() -> str:
+    """Sinh một mã 8 ký tự ngẫu nhiên từ `CODE_ALPHABET` (bỏ ký tự dễ nhầm như 0/O, 1/I/L)."""
     return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
 
 
@@ -28,6 +29,7 @@ class AdminSingleUseVoucherService:
 
     @staticmethod
     def get_all(db: Session, status: Optional[str] = None, search: Optional[str] = None) -> List[SingleUseVoucher]:
+        """Danh sách mã dùng 1 lần, lọc theo trạng thái (Hết hạn tính theo `expires_at`) và mã hoặc tên đợt."""
         q = db.query(SingleUseVoucher).options(
             joinedload(SingleUseVoucher.used_order),
             joinedload(SingleUseVoucher.used_by_customer),
@@ -69,6 +71,7 @@ class AdminSingleUseVoucherService:
 
     @staticmethod
     def generate(db: Session, data: SingleUseVoucherGenerate, created_by: Optional[str]) -> List[SingleUseVoucher]:
+        """Sinh một đợt mã dùng 1 lần; vướng UNIQUE (2 admin sinh cùng lúc) thì thử lại tối đa 3 lần."""
         # 31^8 ≈ 850 tỷ tổ hợp nên gần như không trùng; ràng buộc UNIQUE vẫn chặn trường hợp 2 admin sinh cùng lúc
         for _ in range(3):
             vouchers = [
@@ -98,6 +101,7 @@ class AdminSingleUseVoucherService:
 
     @staticmethod
     def update_status(db: Session, voucher_id: int, status: str) -> SingleUseVoucher:
+        """Khóa dòng mã (`with_for_update`) rồi đổi trạng thái; mã đã dùng thì ném `BadRequestError`."""
         v = db.query(SingleUseVoucher).filter(SingleUseVoucher.voucher_id == voucher_id).with_for_update().first()
         if not v:
             raise NotFoundError("Không tìm thấy mã giảm giá")
@@ -110,6 +114,7 @@ class AdminSingleUseVoucherService:
 
 
 def promo_state(p: ProductPromotion, now: Optional[datetime] = None) -> str:
+    """Trạng thái hiển thị của ưu đãi sản phẩm theo thời gian: Paused, Ended, Upcoming hoặc Running."""
     now = now or datetime.now()
     if p.status == "Paused":
         return "Paused"
@@ -123,6 +128,7 @@ def promo_state(p: ProductPromotion, now: Optional[datetime] = None) -> str:
 class AdminProductPromotionService:
     @staticmethod
     def get_all(db: Session) -> List[ProductPromotion]:
+        """Danh sách ưu đãi sản phẩm kèm bánh và các size, ưu đãi mới nhất lên trước."""
         return (
             db.query(ProductPromotion)
             .options(
@@ -135,6 +141,7 @@ class AdminProductPromotionService:
 
     @staticmethod
     def get_by_id(db: Session, promo_id: int) -> ProductPromotion:
+        """Lấy một ưu đãi sản phẩm theo id; không có thì ném `NotFoundError`."""
         p = db.query(ProductPromotion).filter(ProductPromotion.id == promo_id).first()
         if not p:
             raise NotFoundError("Không tìm thấy ưu đãi sản phẩm")
@@ -157,6 +164,7 @@ class AdminProductPromotionService:
 
     @staticmethod
     def _validate(db: Session, data: ProductPromotionInput) -> None:
+        """Kiểm tra bánh tồn tại và có size được chọn; sai thì ném `BadRequestError`."""
         product = db.query(Product).filter(Product.product_id == data.product_id).first()
         if not product:
             raise BadRequestError("Sản phẩm không tồn tại")
@@ -165,6 +173,7 @@ class AdminProductPromotionService:
 
     @staticmethod
     def _apply(p: ProductPromotion, data: ProductPromotionInput) -> None:
+        """Chép dữ liệu form vào ưu đãi sản phẩm `p`."""
         p.product_id = data.product_id
         p.size_id = data.size_id
         p.discount_percentage = data.discount_percentage
@@ -175,6 +184,7 @@ class AdminProductPromotionService:
 
     @staticmethod
     def create(db: Session, data: ProductPromotionInput) -> ProductPromotion:
+        """Tạo ưu đãi giảm % cho một bánh (một size, hoặc mọi size nếu `size_id` rỗng)."""
         AdminProductPromotionService._validate(db, data)
         p = ProductPromotion()
         AdminProductPromotionService._apply(p, data)
@@ -185,6 +195,7 @@ class AdminProductPromotionService:
 
     @staticmethod
     def update(db: Session, promo_id: int, data: ProductPromotionInput) -> ProductPromotion:
+        """Sửa ưu đãi sản phẩm sau khi kiểm tra lại bánh và size."""
         p = AdminProductPromotionService.get_by_id(db, promo_id)
         AdminProductPromotionService._validate(db, data)
         AdminProductPromotionService._apply(p, data)
@@ -194,6 +205,7 @@ class AdminProductPromotionService:
 
     @staticmethod
     def update_status(db: Session, promo_id: int, status: str) -> ProductPromotion:
+        """Đổi trạng thái ưu đãi sản phẩm (ví dụ tạm dừng `Paused`)."""
         p = AdminProductPromotionService.get_by_id(db, promo_id)
         p.status = status
         db.commit()
@@ -202,6 +214,7 @@ class AdminProductPromotionService:
 
     @staticmethod
     def delete(db: Session, promo_id: int) -> None:
+        """Xóa hẳn ưu đãi sản phẩm; đơn cũ không bị ảnh hưởng vì giá đã lưu trong `order_detail`."""
         # Xóa được: đơn cũ đã lưu giá bán & giá niêm yết trong order_detail, không tham chiếu tới bảng này
         p = AdminProductPromotionService.get_by_id(db, promo_id)
         db.delete(p)

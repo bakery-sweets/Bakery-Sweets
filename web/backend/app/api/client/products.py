@@ -14,10 +14,12 @@ def list_products(
     search: Optional[str] = Query(None, description="Từ khóa tìm kiếm"),
     db: Session = Depends(get_db),
 ):
+    """Danh sách bánh đang bán, lọc theo tên loại và từ khóa, kèm giá sau ưu đãi."""
     return ResponseBase(data=ClientProductService.list_products(db, category_name=category, search=search))
 
 @router.get("/categories", response_model=ResponseBase[List[ClientCategoryOut]], summary="Lấy danh mục bánh")
 def list_categories(db: Session = Depends(get_db)):
+    """Các loại bánh đang có ít nhất một bánh đang bán, dùng làm nút lọc trên trang khách."""
     cats = ClientProductService.get_categories(db)
     out = [
         ClientCategoryOut(
@@ -31,8 +33,10 @@ def list_categories(db: Session = Depends(get_db)):
 
 @router.get("/best-sellers", response_model=ResponseBase[List[ClientProductOut]], summary="Top bánh bán chạy nhất")
 def list_best_sellers(limit: int = 4, db: Session = Depends(get_db)):
+    """Các bánh bán chạy nhất (mặc định 4) kèm giá sau ưu đãi, dùng ở trang chủ."""
     return ResponseBase(data=ClientProductService.list_best_sellers(db, limit=limit))
 
 @router.get("/{product_id}", response_model=ResponseBase[ClientProductOut], summary="Xem chi tiết một món bánh")
 def get_product(product_id: int, db: Session = Depends(get_db)):
+    """Chi tiết một bánh đang bán kèm các size và giá sau ưu đãi."""
     return ResponseBase(data=ClientProductService.get_product_detail(db, product_id))

@@ -13,6 +13,7 @@ UPLOAD_DIR = os.path.join(BACKEND_ROOT, "uploads")
 class AdminUploadService:
     @staticmethod
     def save_product_image(filename: Optional[str], content: bytes) -> dict:
+        """Kiểm tra đuôi ảnh và dung lượng (≤ 10MB), lưu vào `uploads/` với tên ngẫu nhiên, trả URL."""
         ext = os.path.splitext(filename)[1].lower() if filename else ""
         if ext not in ALLOWED_EXTENSIONS:
             raise BadRequestError("Định dạng tệp không hợp lệ. Vui lòng chọn ảnh JPG, PNG, WEBP, GIF, SVG.")

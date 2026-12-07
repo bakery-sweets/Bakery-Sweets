@@ -31,6 +31,7 @@ UNKNOWN_STAFF = "Chưa xác định"
 PeriodKey = Union[date, Tuple[int, int], int]
 
 def _period_key(group: GroupBy, d: Union[date, datetime]) -> PeriodKey:
+    """Khóa kỳ chứa ngày `d`: ngày, (năm, tháng), (năm, quý) hoặc năm, tùy `group`."""
     if group == "day":
         return d.date() if isinstance(d, datetime) else d
     if group == "month":
@@ -40,6 +41,7 @@ def _period_key(group: GroupBy, d: Union[date, datetime]) -> PeriodKey:
     return d.year
 
 def _period_label(group: GroupBy, key: PeriodKey) -> str:
+    """Nhãn tiếng Việt của một kỳ để làm tên cột/dòng: `dd/mm/yyyy`, Tháng, Quý hoặc Năm."""
     if group == "day":
         return f"{key:%d/%m/%Y}"
     if group == "month":
@@ -75,6 +77,7 @@ def _period_keys(group: GroupBy, from_date: date, to_date: date) -> List[PeriodK
     return keys
 
 def full_name(person) -> str:
+    """Ghép `first_name` và `last_name` thành họ tên, bỏ phần trống."""
     return " ".join(p for p in (person.first_name, person.last_name) if p).strip()
 
 def staff_key(name: str, phone: str) -> str:
@@ -82,11 +85,13 @@ def staff_key(name: str, phone: str) -> str:
     return phone or name
 
 def _add(acc: Dict[Hashable, dict], row_key: str, name: str, sub: str, period: PeriodKey, amount: Decimal, count: int):
+    """Cộng tiền vào ô (dòng `row_key`, kỳ `period`) và cộng số lượng của dòng trong bảng chéo đang gom."""
     row = acc.setdefault(row_key, {"key": row_key, "name": name, "sub": sub, "values": {}, "count": 0})
     row["values"][period] = row["values"].get(period, ZERO) + amount
     row["count"] += count
 
 def _pivot(group: GroupBy, periods: List[PeriodKey], acc: Dict[Hashable, dict]) -> PivotTableOut:
+    """Đổi dữ liệu đã gom thành bảng chéo (mỗi kỳ một cột), dòng xếp theo tổng tiền giảm dần, kèm tổng cột."""
     rows = []
     for r in acc.values():
         values = [r["values"].get(p, ZERO) for p in periods]
@@ -174,6 +179,7 @@ class AdminReportService:
 
     @staticmethod
     def revenue_report(db: Session, f: ReportFilter) -> RevenueReportOut:
+        """Báo cáo doanh thu cho màn hình Thống kê theo bộ lọc `f`."""
         return AdminReportService._build(db, f)[0]
 
     @staticmethod
@@ -228,6 +234,7 @@ class AdminReportService:
 
     @staticmethod
     def _build(db: Session, f: ReportFilter) -> Tuple[RevenueReportOut, List[Order]]:
+        """Tính toàn bộ báo cáo: tổng quan, thu-chi theo kỳ, bảng chéo nhân viên/khách/sản phẩm; kèm hóa đơn."""
         start = datetime.combine(f.from_date, time.min)
         end = datetime.combine(f.to_date + timedelta(days=1), time.min)
 

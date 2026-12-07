@@ -84,7 +84,7 @@ def get_current_staff(
 def get_current_customer(
     current_user: User = Depends(get_current_user)
 ) -> User:
-    """Xác thực khách hàng."""
+    """Cho các chức năng phía khách: chấp nhận khách hàng và cả admin/nhân viên, vai trò khác bị 403."""
     if current_user.role not in ("customer", *BACKOFFICE_ROLES):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

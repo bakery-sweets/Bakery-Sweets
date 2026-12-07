@@ -17,10 +17,12 @@ SINGLE_USE_DEFAULT_NAME = "Mã giảm giá dùng 1 lần"
 
 
 def _money(v: Decimal) -> str:
+    """Định dạng tiền kiểu Việt Nam, ví dụ 50.000đ."""
     return f"{v:,.0f}".replace(",", ".") + "đ"
 
 
 def single_use_description(v: SingleUseVoucher) -> str:
+    """Mô tả mã dùng 1 lần cho khách, ví dụ: Giảm 10% tối đa 50.000đ cho đơn từ 200.000đ."""
     if v.discount_type == "fixed":
         text = f"Giảm {_money(v.discount_value)}"
     else:
@@ -33,6 +35,7 @@ def single_use_description(v: SingleUseVoucher) -> str:
 
 
 def single_use_discount(v: SingleUseVoucher, total_amount: Decimal) -> Decimal:
+    """Tiền giảm của mã dùng 1 lần: số cố định hoặc theo %, có trần, không vượt tổng đơn."""
     if v.discount_type == "fixed":
         discount = Decimal(v.discount_value)
     else:
@@ -54,12 +57,14 @@ class AppliedVoucher:
 
     @property
     def promotion_id(self) -> Optional[int]:
+        """Mã số chương trình khuyến mãi đã áp; `None` nếu là mã dùng 1 lần."""
         return self.promotion.promotion_id if self.promotion else None
 
 
 class ClientPromotionService:
     @staticmethod
     def get_promotions(db: Session, current_user: Optional[User] = None) -> List[PromotionOut]:
+        """Voucher chương trình đang chạy mà khách còn dùng được (bỏ mã hết lượt của khách hoặc toàn hệ thống)."""
         now = datetime.now()
         promos = (
             db.query(Promotion)
@@ -313,6 +318,7 @@ class ClientPromotionService:
 
 
 def _rule_out(v: SingleUseVoucher) -> SingleUseRuleOut:
+    """Điều kiện của mã dùng 1 lần (loại giảm, mức giảm, trần, đơn tối thiểu, hạn) để trả cho khách."""
     return SingleUseRuleOut(
         discount_type=v.discount_type,
         discount_value=v.discount_value,
@@ -331,6 +337,7 @@ class SavedVoucherService:
 
     @staticmethod
     def _usable_filter(q):
+        """Thêm vào truy vấn `q` điều kiện chỉ lấy mã còn dùng được (Unused, chưa hết hạn)."""
         now = datetime.now()
         return q.filter(
             SingleUseVoucher.status == "Unused",
@@ -339,6 +346,7 @@ class SavedVoucherService:
 
     @staticmethod
     def to_out(saved: CustomerSavedVoucher) -> SavedVoucherOut:
+        """Đổi một mã trong ví sang dữ liệu trả cho khách (tên, mô tả, điều kiện)."""
         v = saved.voucher
         return SavedVoucherOut(
             voucher_id=v.voucher_id,
@@ -351,6 +359,7 @@ class SavedVoucherService:
 
     @staticmethod
     def get_saved(db: Session, customer_id: int) -> List[CustomerSavedVoucher]:
+        """Các mã trong ví của khách còn dùng được, mã lưu gần nhất lên trước."""
         q = (
             db.query(CustomerSavedVoucher)
             .join(SingleUseVoucher, SingleUseVoucher.voucher_id == CustomerSavedVoucher.voucher_id)
@@ -361,6 +370,7 @@ class SavedVoucherService:
 
     @staticmethod
     def save(db: Session, customer_id: int, code: str) -> CustomerSavedVoucher:
+        """Lưu mã dùng 1 lần còn hiệu lực vào ví khách; mã đã có trong ví thì đưa lên đầu."""
         code = (code or "").strip().upper()
         v = db.query(SingleUseVoucher).filter(SingleUseVoucher.code == code).first() if SINGLE_USE_CODE_RE.match(code) else None
         if not v:
@@ -388,6 +398,7 @@ class SavedVoucherService:
 
     @staticmethod
     def remove(db: Session, customer_id: int, voucher_id: int) -> None:
+        """Xóa một mã khỏi ví của khách; không có trong ví thì ném `NotFoundError`."""
         deleted = db.query(CustomerSavedVoucher).filter(
             CustomerSavedVoucher.customer_id == customer_id,
             CustomerSavedVoucher.voucher_id == voucher_id,
@@ -398,6 +409,7 @@ class SavedVoucherService:
 
 
 def to_apply_response(applied: AppliedVoucher, order_amount: Decimal) -> ApplyPromotionResponse:
+    """Kết quả xem trước khi áp mã: tiền giảm, số tiền còn phải trả, mô tả mã."""
     v = applied.voucher
     return ApplyPromotionResponse(
         kind=applied.kind,

@@ -18,6 +18,7 @@ RECEIPT_STATUSES = ("Pending", "Completed", "Cancelled")
 class AdminImportReceiptService:
     @staticmethod
     def get_suppliers(db: Session) -> List[Supplier]:
+        """Danh sách mọi nhà cung cấp, sắp theo mã nhà cung cấp."""
         return db.query(Supplier).order_by(Supplier.supplier_code).all()
 
     @staticmethod
@@ -58,6 +59,7 @@ class AdminImportReceiptService:
 
     @staticmethod
     def get_by_id(db: Session, import_id: int) -> ImportReceipt:
+        """Lấy phiếu nhập theo `import_id`; không có thì ném `NotFoundError`."""
         receipt = db.query(ImportReceipt).filter(ImportReceipt.import_id == import_id).first()
         if not receipt:
             raise NotFoundError("Không tìm thấy phiếu nhập")
@@ -65,11 +67,13 @@ class AdminImportReceiptService:
 
     @staticmethod
     def _notify_stock(db: Session, receipt: ImportReceipt) -> None:
+        """Phát sự kiện tồn kho đổi (`RealtimeService.stock_changed`) cho các bánh trong phiếu."""
         # Tồn kho vừa được cộng: báo các màn hình đang mở cập nhật số lượng còn lại
         RealtimeService.stock_changed(db, [(d.product_id, d.size_id) for d in receipt.details])
 
     @staticmethod
     def _next_code(db: Session) -> str:
+        """Sinh mã phiếu nhập kế tiếp dạng `PN001`: số lớn nhất hiện có cộng 1."""
         # Mã phiếu dạng PN001, PN002... lấy số lớn nhất hiện có + 1
         numbers = [
             int(m.group(1))
@@ -80,6 +84,7 @@ class AdminImportReceiptService:
 
     @staticmethod
     def _add_stock(db: Session, receipt: ImportReceipt) -> None:
+        """Cộng kho theo từng dòng phiếu, khóa dòng `product_sizes` bằng `with_for_update`; chưa commit."""
         for d in receipt.details:
             ps = db.query(ProductSize).filter(
                 ProductSize.product_id == d.product_id,
@@ -91,6 +96,7 @@ class AdminImportReceiptService:
 
     @staticmethod
     def create(db: Session, data: ImportReceiptCreate) -> ImportReceipt:
+        """Tạo phiếu nhập kèm chi tiết (master-detail); tạo ở trạng thái `Completed` thì cộng kho luôn."""
         supplier = db.query(Supplier).filter(Supplier.supplier_id == data.supplier_id).first()
         if not supplier:
             raise NotFoundError("Không tìm thấy nhà cung cấp")
@@ -144,6 +150,7 @@ class AdminImportReceiptService:
 
     @staticmethod
     def update_status(db: Session, import_id: int, new_status: str) -> ImportReceipt:
+        """Xác nhận hoặc hủy phiếu đang `Pending`; xác nhận (`Completed`) thì cộng kho và báo realtime."""
         receipt = db.query(ImportReceipt).filter(ImportReceipt.import_id == import_id).with_for_update().first()
         if not receipt:
             raise NotFoundError("Không tìm thấy phiếu nhập")
@@ -209,6 +216,7 @@ class AdminImportReceiptService:
             v = r.values
 
             def error(key: str, message: str):
+                """Ghi một lỗi cho dòng Excel đang xét, kèm tên cột hiển thị."""
                 errors.append(ExcelRowError(row=r.row, column=spec.header(key), message=message))
 
             if v["product_id"] is None or v["size_id"] is None:

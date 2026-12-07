@@ -35,15 +35,18 @@ class AuthService:
 
     @staticmethod
     def get_user_by_phone(db: Session, phone: str) -> Optional[User]:
+        """Tìm tài khoản theo SĐT (khóa chính bảng `users`); không có thì trả `None`."""
         return db.query(User).filter(User.phone == phone).first()
 
     @staticmethod
     def _issue_token(user: User) -> str:
+        """Tạo JWT đăng nhập với `sub` là SĐT và `role` của tài khoản."""
         return create_access_token({"sub": user.phone, "role": user.role})
 
     @staticmethod
     def login_backoffice(db: Session, username: str, password: str) -> Tuple[User, str]:
         """Đăng nhập trang Quản trị bằng số điện thoại hoặc email, chỉ dành cho admin / staff"""
+        #gán biến user bằng dữ liệu truy vấn từ db 
         user = db.query(User).filter(or_(User.phone == username, User.email == username)).first()
         if not user or not verify_password(password, user.password):
             raise BadRequestError("Tài khoản hoặc mật khẩu quản trị không chính xác")
@@ -58,6 +61,7 @@ class AuthService:
 
     @staticmethod
     def login_customer(db: Session, phone: str, password: str) -> Tuple[User, str]:
+        """Đăng nhập khách bằng SĐT; tài khoản ẩn thì nhắc đăng ký, tài khoản khóa thì `ForbiddenError`."""
         user = AuthService.get_user_by_phone(db, phone.strip())
         if user and is_guest_account(user) and user.phone != WALK_IN_PHONE:
             # Tài khoản ẩn do nhân viên tạo (khách đặt qua điện thoại / tại quầy): chưa có mật khẩu của khách

@@ -10,6 +10,7 @@ from app.services.admin.user_service import AdminUserService
 router = APIRouter()
 
 def to_item_out(u: User) -> AdminUserItemOut:
+    """Đổi `User` (kèm họ tên từ `Customer` nếu có) thành schema dòng danh sách tài khoản."""
     return AdminUserItemOut(
         phone=u.phone,
         email=u.email,
@@ -30,6 +31,7 @@ def page_users(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Danh sách tài khoản có phân trang, lọc theo vai trò và tìm theo SĐT, email, họ tên (chỉ admin)."""
     items, meta = AdminUserService.page(db, role, keyword, page, page_size)
     return ResponseBase(data=PageOut[AdminUserItemOut](items=[to_item_out(u) for u in items], **meta))
 
@@ -39,6 +41,7 @@ def create_user(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Cấp tài khoản mới; báo lỗi nếu SĐT hoặc email đã được dùng (chỉ admin)."""
     new_user = AdminUserService.create_user(db, data)
     return ResponseBase(message="Cấp tài khoản thành công", data=to_item_out(new_user))
 
@@ -49,6 +52,7 @@ def update_user(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Sửa thông tin, vai trò, trạng thái tài khoản; admin không tự hạ quyền hay tự khóa mình."""
     target_user = AdminUserService.update_user(db, admin, phone, data)
     return ResponseBase(message="Cập nhật tài khoản thành công", data=to_item_out(target_user))
 
@@ -59,5 +63,6 @@ def toggle_user_status(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Đảo trạng thái khóa/mở khóa (kèm lý do); khóa thì người đó bị đăng xuất ngay qua realtime."""
     user, msg = AdminUserService.toggle_status(db, admin, phone, data.reason if data else None)
     return ResponseBase(message=msg, data=to_item_out(user))

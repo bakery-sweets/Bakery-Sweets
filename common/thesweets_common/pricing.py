@@ -22,8 +22,9 @@ class PriceQuote:
     discount_percentage: Optional[Decimal] = None
     promo_end_date: Optional[datetime] = None
 
+# hàm tính giá tiền sau khi 
 def discounted_price(price: Decimal, percentage: Decimal) -> Decimal:
-    """Làm tròn tới đồng."""
+    """Giá sau khi giảm `percentage` %, làm tròn tới đồng, không âm."""
     raw = Decimal(price) * (Decimal("100") - Decimal(percentage)) / Decimal("100")
     return max(Decimal("0"), raw.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
@@ -31,7 +32,7 @@ def discounted_price(price: Decimal, percentage: Decimal) -> Decimal:
 def active_product_promotions(
     db: Session, product_ids: Optional[Iterable[int]] = None, now: Optional[datetime] = None
 ) -> Dict[int, list]:
-    """Các ưu đãi đang hiệu lực, gom theo product_id."""
+    """Lấy các ưu đãi sản phẩm đang hiệu lực (lọc theo `product_ids` nếu có), gom theo `product_id`."""
     now = now or datetime.now()
     q = db.query(ProductPromotion).filter(
         ProductPromotion.status == "Active",
@@ -50,6 +51,7 @@ def active_product_promotions(
 
 
 def best_promotion(promos_by_product: Dict[int, list], product_id: int, size_id: int) -> Optional[ProductPromotion]:
+    """Chọn ưu đãi giảm nhiều nhất cho sản phẩm/size; bằng % thì lấy ưu đãi hết hạn sớm hơn."""
     candidates = [
         p for p in promos_by_product.get(product_id, ())
         if p.size_id is None or p.size_id == size_id
@@ -59,6 +61,7 @@ def best_promotion(promos_by_product: Dict[int, list], product_id: int, size_id:
 
 
 def quote(price: Decimal, promo: Optional[ProductPromotion]) -> PriceQuote:
+    """Tạo `PriceQuote` từ giá niêm yết và ưu đãi (nếu có): giá bán, giá gốc, % giảm, hạn ưu đãi."""
     if not promo:
         return PriceQuote(price=price)
     return PriceQuote(
@@ -73,13 +76,15 @@ class PriceBook:
     """Tra giá bán cho nhiều sản phẩm với 1 câu truy vấn ưu đãi."""
 
     def __init__(self, db: Session, product_ids: Optional[Iterable[int]] = None, now: Optional[datetime] = None):
+        """Nạp sẵn mọi ưu đãi đang hiệu lực của các sản phẩm cần tra giá bằng 1 câu truy vấn."""
         self._promos = active_product_promotions(db, product_ids, now)
 
     def quote(self, product_id: int, size_id: int, price: Decimal) -> PriceQuote:
+        """Tính giá bán của một sản phẩm/size theo ưu đãi tốt nhất đã nạp."""
         return quote(price, best_promotion(self._promos, product_id, size_id))
 
     def quote_size(self, ps) -> PriceQuote:
-        """ps: ProductSize"""
+        """Tính giá bán cho một dòng `ProductSize` (`ps`) theo ưu đãi tốt nhất đã nạp."""
         return self.quote(ps.product_id, ps.size_id, ps.price)
 
 

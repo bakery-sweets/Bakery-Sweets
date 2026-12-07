@@ -19,6 +19,7 @@ class User(Base):
 
     @property
     def user_name(self) -> str:
+        """Tên đăng nhập của tài khoản, chính là SĐT."""
         return self.phone
 
 
@@ -38,4 +39,5 @@ class Customer(Base):
 
     @property
     def user_name(self) -> str:
+        """Tên đăng nhập của khách, chính là SĐT của tài khoản."""
         return self.phone

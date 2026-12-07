@@ -22,8 +22,10 @@ GUEST_LOGIN_HINT = (
 
 
 def guest_email(phone: str) -> str:
+    """Email giả của tài khoản ẩn ứng với SĐT: `<SĐT>@guest.thesweets`."""
     return f"{phone}@{GUEST_EMAIL_DOMAIN}"
 
 
 def is_guest_account(user: Optional[User]) -> bool:
+    """Kiểm tra tài khoản có phải tài khoản ẩn (email đuôi `@guest.thesweets`) hay không."""
     return bool(user and user.email and user.email.endswith(f"@{GUEST_EMAIL_DOMAIN}"))

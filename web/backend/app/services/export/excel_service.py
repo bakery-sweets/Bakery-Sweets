@@ -40,6 +40,7 @@ INPUT_HEADER_FILL = PatternFill("solid", fgColor="E0A100")
 KIND_FORMATS = {"text": None, "int": INTEGER, "money": MONEY}
 
 def _font(size: float = 11, bold: bool = False, color: str = INK, italic: bool = False) -> Font:
+    """Tạo font Calibri theo cỡ chữ, đậm, màu và nghiêng."""
     return Font(name="Calibri", size=size, bold=bold, color=color, italic=italic)
 
 def _styled(cell, key: tuple, make: Callable[[], dict]):
@@ -59,6 +60,7 @@ def _styled(cell, key: tuple, make: Callable[[], dict]):
         cell._style = copy(style)
 
 def _widths(ws: Worksheet, widths: Sequence[float]):
+    """Đặt độ rộng lần lượt cho các cột A, B, C... theo danh sách `widths`."""
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
 
@@ -77,6 +79,7 @@ def _title(ws: Worksheet, title: str, subtitle: str, last_col: int):
     ws.cell(row=3, column=1, value=f"The Sweets · Xuất lúc {datetime.now():%H:%M %d/%m/%Y}").font = _font(9.5, color=MUTED, italic=True)
 
 def _section(ws: Worksheet, row: int, text: str):
+    """Ghi tiêu đề mục (chữ hồng, đậm) vào cột A của hàng `row`."""
     ws.cell(row=row, column=1, value=text).font = _font(12.5, True, PINK)
     ws.row_dimensions[row].height = 22
 
@@ -135,6 +138,7 @@ def _table(
     return last
 
 def _setup_print(ws: Worksheet, freeze: Optional[str] = None):
+    """Ẩn lưới, in khổ ngang vừa 1 trang chiều ngang; cố định dòng / cột tại ô `freeze` nếu có."""
     ws.sheet_view.showGridLines = False
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth = 1
@@ -252,6 +256,7 @@ class ExcelExportService:
 
     @staticmethod
     def revenue_report(report: RevenueReportOut, orders: List[Order]) -> bytes:
+        """Tạo Excel báo cáo doanh thu 6 sheet: tổng hợp, theo thời gian, nhân viên, khách, sản phẩm, hóa đơn."""
         wb = Workbook()
         range_text = f"từ {date_only(report.from_date)} đến {date_only(report.to_date)}"
         subtitle = f"Kỳ báo cáo {range_text} · Hóa đơn = đơn hàng đã hoàn tất · Chi = phiếu nhập hàng đã hoàn tất"
