@@ -13,6 +13,7 @@ from app.api.client import client_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Khi khởi động: tạo các bảng còn thiếu (không sửa bảng đã có); lỗi chỉ in cảnh báo."""
     # Khởi động ứng dụng (kiểm tra schema hoặc tạo bảng nếu cần)
     try:
         Base.metadata.create_all(bind=engine)
@@ -52,6 +53,7 @@ app.include_router(client_router, prefix=f"{settings.API_PREFIX}/client")
 
 @app.get("/", tags=["Health Check"])
 def root():
+    """Thông tin chung của API: trạng thái, phiên bản, đường dẫn admin/client và Swagger."""
     return {
         "status": "online",
         "app": settings.PROJECT_NAME,
@@ -63,6 +65,7 @@ def root():
 
 @app.get("/health", tags=["Health Check"])
 def health_check():
+    """Kiểm tra server còn chạy (dùng cho healthcheck)."""
     return {"status": "healthy"}
 
 if __name__ == "__main__":

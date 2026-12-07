@@ -19,6 +19,7 @@ class RealtimeService:
 
     @staticmethod
     def _post(payload: dict):
+        """Gửi `POST /internal/events` kèm `X-Internal-Key` (chờ tối đa 3 giây); lỗi chỉ ghi log."""
         req = urllib.request.Request(
             f"{settings.REALTIME_URL.rstrip('/')}/internal/events",
             data=json.dumps(payload, default=str).encode("utf-8"),
@@ -32,6 +33,7 @@ class RealtimeService:
 
     @staticmethod
     def _publish(target: str, event: str, data: Optional[dict] = None, phone: Optional[str] = None, disconnect: bool = False):
+        """Đóng gói sự kiện (đích, SĐT, tên, dữ liệu, có ngắt kết nối không) rồi gửi ở thread nền."""
         payload = {
             "target": target,
             "phone": phone,
@@ -43,14 +45,17 @@ class RealtimeService:
 
     @staticmethod
     def to_user(phone: str, event: str, data: Optional[dict] = None):
+        """Gửi sự kiện tới mọi kết nối đang mở của một tài khoản (theo SĐT)."""
         RealtimeService._publish("user", event, data, phone=phone)
 
     @staticmethod
     def to_staff(event: str, data: Optional[dict] = None):
+        """Gửi sự kiện tới toàn bộ admin và nhân viên đang kết nối."""
         RealtimeService._publish("staff", event, data)
 
     @staticmethod
     def broadcast(event: str, data: Optional[dict] = None):
+        """Gửi sự kiện tới mọi kết nối đang mở (khách, khách chưa đăng nhập và nhân viên)."""
         RealtimeService._publish("all", event, data)
 
     @staticmethod
@@ -74,5 +79,5 @@ class RealtimeService:
 
     @staticmethod
     def products_changed(product_id: int, action: str):
-        """Sản phẩm được thêm / sửa / ngừng kinh doanh: client tải lại danh sách sản phẩm"""
+        """Phát `products_changed` khi bánh được thêm / sửa / ngừng kinh doanh để client tải lại danh sách."""
         RealtimeService.broadcast("products_changed", {"product_id": product_id, "action": action})

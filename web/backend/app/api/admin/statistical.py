@@ -23,6 +23,7 @@ def report_filter(
     detail_to_date: Optional[date] = Query(None, description="Bảng nhân viên / khách hàng / sản phẩm: đến ngày, mặc định bằng to_date"),
     detail_group_by: GroupBy = Query("month", description="Cột của bảng nhân viên / khách hàng / sản phẩm: day | month | quarter | year"),
 ) -> ReportFilter:
+    """Gom tham số lọc báo cáo, điền mặc định ngày/năm và kiểm tra khoảng ngày hợp lệ."""
     to_date = to_date or date.today()
     from_date = from_date or to_date.replace(month=1, day=1)
     time_to_date = time_to_date or to_date
@@ -46,6 +47,7 @@ def get_revenue_report(
     f: ReportFilter = Depends(report_filter),
     db: Session = Depends(get_db),
 ):
+    """Báo cáo doanh thu: tổng hóa đơn, thu - chi theo thời gian, theo nhân viên/khách/sản phẩm (chỉ admin)."""
     return ResponseBase(data=AdminReportService.revenue_report(db, f))
 
 @router.get("/report/export", summary="Xuất báo cáo doanh thu ra file Excel")
@@ -54,6 +56,7 @@ def export_revenue_report(
     f: ReportFilter = Depends(report_filter),
     db: Session = Depends(get_db),
 ):
+    """Xuất báo cáo doanh thu cùng bộ lọc ra file Excel để tải về (chỉ admin)."""
     content, filename = AdminReportService.export_excel(db, f)
     return file_response(content, filename, XLSX)
 
@@ -65,4 +68,5 @@ def top_products_by_quarter(
     admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
+    """Top N sản phẩm bán chạy của năm, xếp theo tiền bán của 1 quý hoặc cả năm, kèm số liệu 4 quý."""
     return ResponseBase(data=AdminReportService.top_products_by_quarter(db, year or date.today().year, limit, quarter))

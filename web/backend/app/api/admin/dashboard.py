@@ -16,6 +16,7 @@ def get_dashboard_overview(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Số liệu trang Tổng quan theo năm, kèm danh sách đơn sắp đến giờ lấy và đơn mới nhất (chỉ admin)."""
     overview, upcoming, latest = AdminStatsService.get_dashboard_overview(db, year)
     overview.upcoming = [_to_order_out(o) for o in upcoming]
     overview.latest = [_to_order_out(o) for o in latest]

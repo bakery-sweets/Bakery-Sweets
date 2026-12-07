@@ -12,6 +12,7 @@ engine = create_engine(
     max_overflow=20,
 )
 
+# tạo sessionLocal để sử dụng cho từng request 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 def get_db() -> Generator[Session, None, None]:

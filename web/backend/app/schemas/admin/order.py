@@ -1,8 +1,8 @@
 import re
-from typing import Optional, List, Literal, Union
+from typing import Optional, List, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 class AdminOrderDetailOut(BaseModel):
@@ -94,6 +94,7 @@ class AdminOrderCreate(BaseModel):
     @field_validator("recipient_phone", mode="before")
     @classmethod
     def validate_phone(cls, v):
+        """Bỏ khoảng trắng trong SĐT người nhận; bắt buộc đúng 10 chữ số, bắt đầu bằng 0."""
         phone = re.sub(r"\s+", "", str(v or ""))
         if not PHONE_PATTERN.match(phone):
             raise PydanticCustomError("phone_format", "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0")
@@ -102,6 +103,7 @@ class AdminOrderCreate(BaseModel):
     @field_validator("recipient_name", mode="before")
     @classmethod
     def validate_name(cls, v):
+        """Gộp khoảng trắng thừa trong tên khách; tên rỗng thì báo lỗi."""
         name = " ".join(str(v or "").split())
         if not name:
             raise PydanticCustomError("name_required", "Vui lòng nhập tên khách hàng")
@@ -110,6 +112,7 @@ class AdminOrderCreate(BaseModel):
     @field_validator("notes", "voucher_code", mode="before")
     @classmethod
     def blank_to_none(cls, v):
+        """Bỏ khoảng trắng hai đầu ghi chú và mã voucher; chuỗi rỗng thì đổi thành `None`."""
         if v is None:
             return None
         v = str(v).strip()
@@ -118,12 +121,14 @@ class AdminOrderCreate(BaseModel):
     @field_validator("notes")
     @classmethod
     def validate_notes(cls, v: Optional[str]) -> Optional[str]:
+        """Ghi chú không được dài quá `NOTES_MAX_LENGTH` (200) ký tự."""
         if v and len(v) > NOTES_MAX_LENGTH:
             raise PydanticCustomError("notes_too_long", f"Ghi chú không được vượt quá {NOTES_MAX_LENGTH} ký tự")
         return v
 
     @model_validator(mode="after")
     def check_order_rules(self):
+        """Đơn điện thoại / đặt trước phải có giờ hẹn; đơn điện thoại không được ghi đã trả tiền mặt / quẹt thẻ."""
         if self.order_type in PICKUP_REQUIRED_TYPES and self.pickup_time is None:
             raise PydanticCustomError("pickup_required", "Đơn đặt trước cần chọn giờ hẹn lấy bánh")
         if (
@@ -168,35 +173,60 @@ class AdminVoucherCheckOut(BaseModel):
     discount_amount: Decimal
     final_amount: Decimal
 
-# ===== Tìm kiếm nâng cao đơn hàng (AND / OR / =, >, <, chứa...) =====
-OrderSearchField = Literal[
-    "keyword",                                                          # mã đơn / tên / SĐT người nhận
-    "order_code", "recipient_name", "recipient_phone", "product_name",  # chữ
-    "status", "payment_method", "payment_status",                       # giá trị cố định
-    "final_cost", "total_quantity",                                     # số
-    "order_date", "pickup_time",                                        # ngày (YYYY-MM-DD)
-]
-# "in": thuộc một trong các giá trị (VD: trạng thái Hoàn tất HOẶC Đang chuẩn bị), value là danh sách
-OrderSearchOp = Literal["=", "!=", "contains", "not_contains", "starts_with", ">", ">=", "<", "<=", "in"]
+# ===== Lọc nâng cao đơn hàng: nhận thẳng các ô của khung "Lọc nâng cao" =====
+# Máy chủ ghép (order_search_service.build_where):  thời gian VÀ (mục 1 [VÀ / HOẶC] mục 2 [VÀ / HOẶC] ...)
+#   - Thời gian luôn VÀ
+#   - Chọn nhiều giá trị trong một mục (VD: Tiền mặt, Momo) -> HOẶC
+#   - Giữa các mục còn lại -> VÀ hoặc HOẶC theo công tắc `mode`
+PaymentMethod = Literal["COD", "Banking", "Momo", "Credit Card", "VNPay"]
+PaymentStatus = Literal["Unpaid", "Paid", "Refunded"]
+# "range" = từ ... đến ...; các phép còn lại so tổng tiền với một giá trị
+CostOp = Literal["range", "=", ">", "<", ">=", "<="]
 
-class OrderSearchCondition(BaseModel):
-    # Cách nối với điều kiện đứng trước (bỏ qua ở điều kiện đầu tiên). AND được ưu tiên trước OR như trong SQL
-    join: Literal["and", "or"] = Field(
-        "and",
-        description='Nối với điều kiện đứng trước: "and" = VÀ (cùng nhánh), "or" = HOẶC (mở nhánh mới). '
-                    "VÀ tính trước HOẶC: A and B or C and D  =  (A VÀ B) HOẶC (C VÀ D)",
-    )
-    field: OrderSearchField
-    op: OrderSearchOp
-    value: Union[str, List[str]]
+class AdminOrderFilters(BaseModel):
+    # Lọc thời gian theo ngày hẹn lấy hay ngày đặt
+    date_field: Literal["pickup_time", "order_date"] = "pickup_time"
+    # Từ ngày / đến ngày (YYYY-MM-DD), được để trống một đầu
+    date_from: Optional[date] = None
+    date_to: Optional[date] = None
+    # Hình thức thanh toán: chọn nhiều = HOẶC
+    methods: List[PaymentMethod] = Field(default_factory=list, max_length=5)
+    # Tình trạng thanh toán: chọn nhiều = HOẶC
+    pay_status: List[PaymentStatus] = Field(default_factory=list, max_length=3)
+    # Mã đơn chứa chuỗi này
+    code: Optional[str] = Field(None, max_length=50)
+    # Đơn có ít nhất một bánh mà tên chứa chuỗi này
+    product: Optional[str] = Field(None, max_length=100)
+    # Tổng tiền: "range" dùng cost_from / cost_to, phép khác dùng cost_value
+    cost_op: CostOp = "range"
+    cost_from: Optional[Decimal] = Field(None, ge=0)
+    cost_to: Optional[Decimal] = Field(None, ge=0)
+    cost_value: Optional[Decimal] = Field(None, ge=0)
+    # Kết hợp các mục (trừ thời gian): "all" = VÀ, "any" = HOẶC
+    mode: Literal["all", "any"] = "all"
 
-    @field_validator("value")
+    @field_validator("date_from", "date_to", "code", "product", "cost_from", "cost_to", "cost_value", mode="before")
     @classmethod
-    def value_length(cls, v):
-        items = v if isinstance(v, list) else [v]
-        if len(items) > 20 or any(len(x) > 255 for x in items):
-            raise ValueError("Giá trị tìm kiếm quá dài")
-        return v
+    def blank_to_none(cls, v):
+        """Ô để trống (chuỗi rỗng hoặc toàn khoảng trắng) coi như không lọc."""
+        if isinstance(v, str):
+            v = v.strip()
+        return None if v == "" else v
+
+    @field_validator("code")
+    @classmethod
+    def strip_hash(cls, v):
+        """Bỏ dấu # đầu mã đơn: gõ "#DH001" cũng tìm được."""
+        return (v.lstrip("#").strip() or None) if v else None
+
+    @model_validator(mode="after")
+    def check_ranges(self):
+        """Khoảng ngày và khoảng tiền: đầu "từ" không được lớn hơn đầu "đến"."""
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise PydanticCustomError("date_range", "Ngày bắt đầu phải trước ngày kết thúc")
+        if self.cost_from is not None and self.cost_to is not None and self.cost_from > self.cost_to:
+            raise PydanticCustomError("cost_range", "Số tiền \"từ\" phải nhỏ hơn \"đến\"")
+        return self
 
 # ===== Danh sách đơn hàng phân trang ở máy chủ (màn hình Quản lý đơn hàng) =====
 OrderTab = Literal["all", "Pending", "Processing", "Ready", "Completed", "Cancelled"]
@@ -207,8 +237,8 @@ class AdminOrderQueryIn(BaseModel):
     page_size: int = Field(10, ge=1, le=100)
     # Ô tìm nhanh: mã đơn / tên / SĐT người nhận / SĐT tài khoản khách (tìm trên toàn bộ lịch sử)
     keyword: Optional[str] = Field(None, max_length=100)
-    # Điều kiện của khung "Lọc nâng cao" (có thể rỗng)
-    conditions: List[OrderSearchCondition] = Field(default_factory=list, max_length=20)
+    # Các ô của khung "Lọc nâng cao" (để trống hết = không lọc)
+    filters: AdminOrderFilters = Field(default_factory=AdminOrderFilters)
 
 class AdminOrderPageOut(BaseModel):
     items: List[AdminOrderOut]

@@ -4,12 +4,13 @@ from typing import Tuple
 from sqlalchemy import func
 
 def page_window(total: int, page: int, page_size: int) -> Tuple[int, int, int]:
-    """(trang thực tế, tổng số trang, offset). Trang vượt quá số trang thì về trang cuối."""
+    """Tính (trang thực tế, tổng số trang, offset); trang vượt quá số trang thì về trang cuối."""
     total_pages = max(1, math.ceil(total / page_size))
     page = min(max(page, 1), total_pages)
     return page, total_pages, (page - 1) * page_size
 
 def escape_like(value: str) -> str:
+    """Thoát các ký tự đặc biệt của LIKE (`%`, `_`, dấu gạch ngược) trong chuỗi người dùng gõ."""
     # % và _ là ký tự đại diện của LIKE: thoát đi để tìm đúng chữ người dùng gõ
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 

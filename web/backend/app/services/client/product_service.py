@@ -8,10 +8,12 @@ from app.schemas.client.product import ClientProductOut, ClientProductSizeOut
 
 
 def _stock_display(quantity: int) -> str:
+    """Số tồn hiển thị cho khách: trên 20 thì ghi `20+`."""
     return "20+" if quantity > 20 else str(quantity)
 
 
 def _size_out(s: ProductSize, book: PriceBook) -> ClientProductSizeOut:
+    """Dữ liệu một size cho khách: giá sau ưu đãi (`PriceBook`), giá gốc, % giảm, tồn kho."""
     q = book.quote_size(s)
     return ClientProductSizeOut(
         id=s.id,
@@ -27,6 +29,7 @@ def _size_out(s: ProductSize, book: PriceBook) -> ClientProductSizeOut:
 
 
 def _product_out(p: Product, book: PriceBook) -> ClientProductOut:
+    """Dữ liệu một bánh cho khách: các size theo giá, giá thấp nhất, mức giảm cao nhất, tổng tồn."""
     # Giữ thứ tự size theo giá niêm yết (S, M, L...), giá hiển thị là giá sau ưu đãi
     sizes_out = [_size_out(s, book) for s in sorted(p.sizes, key=lambda x: x.price)]
     cheapest = min(sizes_out, key=lambda s: s.price, default=None)
@@ -63,21 +66,25 @@ class ClientProductService:
 
     @staticmethod
     def to_product_outs(db: Session, products: List[Product]) -> List[ClientProductOut]:
+        """Đổi danh sách bánh sang dữ liệu trả cho khách, dùng chung một `PriceBook`."""
         # Một câu truy vấn ưu đãi cho cả danh sách
         book = PriceBook(db, [p.product_id for p in products])
         return [_product_out(p, book) for p in products]
 
     @staticmethod
     def list_products(db: Session, category_name: Optional[str] = None, search: Optional[str] = None) -> List[ClientProductOut]:
+        """Danh sách bánh đang bán cho trang khách, lọc theo loại và tên, kèm giá sau ưu đãi."""
         products = ClientProductService.get_products(db, category_name=category_name, search=search)
         return ClientProductService.to_product_outs(db, products)
 
     @staticmethod
     def list_best_sellers(db: Session, limit: int = 4) -> List[ClientProductOut]:
+        """Các bánh bán chạy nhất (mặc định 4) kèm giá sau ưu đãi."""
         return ClientProductService.to_product_outs(db, ClientProductService.get_best_sellers(db, limit=limit))
 
     @staticmethod
     def get_product_detail(db: Session, product_id: int) -> ClientProductOut:
+        """Chi tiết một bánh đang bán kèm giá sau ưu đãi; không có thì ném `NotFoundError`."""
         product = ClientProductService.get_by_id(db, product_id)
         if not product:
             raise NotFoundError("Không tìm thấy món bánh này")
@@ -87,6 +94,7 @@ class ClientProductService:
 
     @staticmethod
     def get_products(db: Session, category_name: Optional[str] = None, search: Optional[str] = None) -> List[Product]:
+        """Truy vấn bánh đang bán (`Available`), lọc theo mã hoặc tên loại và theo tên bánh."""
         query = (
             db.query(Product)
             .options(joinedload(Product.sizes).joinedload(ProductSize.size), joinedload(Product.category))
@@ -104,6 +112,7 @@ class ClientProductService:
 
     @staticmethod
     def get_by_id(db: Session, product_id: int) -> Optional[Product]:
+        """Lấy một bánh đang bán theo mã; bánh ngừng bán hoặc không có thì trả `None`."""
         return (
             db.query(Product)
             .options(joinedload(Product.sizes).joinedload(ProductSize.size), joinedload(Product.category))
@@ -124,6 +133,7 @@ class ClientProductService:
 
     @staticmethod
     def get_best_sellers(db: Session, limit: int = 4) -> List[Product]:
+        """Bánh đang bán xếp theo tổng số lượng trong mọi đơn (kể cả đơn hủy), lấy `limit` bánh đầu."""
         from thesweets_common.models.order import OrderDetail
         from sqlalchemy import func
 

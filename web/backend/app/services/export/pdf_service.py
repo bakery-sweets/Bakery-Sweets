@@ -58,6 +58,7 @@ FONT, FONT_SEMI, FONT_BOLD = "BeVietnamPro", "BeVietnamPro-SemiBold", "BeVietnam
 _fonts_registered = False
 
 def _register_fonts():
+    """Đăng ký 3 font Be Vietnam Pro (thường, đậm vừa, đậm) với reportlab; chỉ làm một lần."""
     global _fonts_registered
     if _fonts_registered:
         return
@@ -68,9 +69,11 @@ def _register_fonts():
     _fonts_registered = True
 
 def _style(name: str, size: float = 9.5, font: str = FONT, color=INK, align=TA_LEFT, leading: Optional[float] = None) -> ParagraphStyle:
+    """Tạo kiểu chữ theo cỡ, font, màu, căn lề; giãn dòng mặc định bằng 1,4 lần cỡ chữ."""
     return ParagraphStyle(name, fontName=font, fontSize=size, leading=leading or size * 1.4, textColor=color, alignment=align)
 
 def _p(text: str, style: ParagraphStyle) -> Paragraph:
+    """Tạo đoạn văn từ chữ thường, escape ký tự HTML để dữ liệu người dùng không phá định dạng."""
     return Paragraph(escape(text or ""), style)
 
 def _rich(html: str, style: ParagraphStyle) -> Paragraph:
@@ -79,6 +82,7 @@ def _rich(html: str, style: ParagraphStyle) -> Paragraph:
 
 class _Styles:
     def __init__(self):
+        """Đăng ký font rồi tạo sẵn mọi kiểu chữ dùng trong hóa đơn và phiếu nhập."""
         _register_fonts()
         self.body = _style("body", 9.5)
         self.body_right = _style("body_right", 9.5, align=TA_RIGHT)
@@ -105,6 +109,7 @@ class _Styles:
         self.thanks = _style("thanks", 9.5, FONT_SEMI, align=TA_CENTER)
 
     def stamp(self, color) -> ParagraphStyle:
+        """Kiểu chữ đậm, căn giữa, theo màu truyền vào, dùng cho dấu trạng thái."""
         return _style("stamp", 9.5, FONT_BOLD, color, TA_CENTER)
 
 def _logo(width: float) -> object:
@@ -119,12 +124,13 @@ def _logo(width: float) -> object:
     return logo
 
 def _vn_date(value: Optional[datetime]) -> str:
-    """Ngày 05 tháng 11 năm 2026 (cách ghi ngày trên chứng từ kế toán)"""
+    """Ghi ngày kiểu chứng từ kế toán: Ngày 05 tháng 11 năm 2026; không có ngày thì để chỗ chấm trống."""
     if not value:
         return "Ngày ...... tháng ...... năm ........"
     return f"Ngày {value:%d} tháng {value:%m} năm {value:%Y}"
 
 def _plain_table(rows: list, widths: Sequence[float], extra: Sequence[tuple] = ()) -> Table:
+    """Bảng không kẻ ô, không lề trong, căn trên; dùng để dàn bố cục phần đầu chứng từ."""
     table = Table(rows, colWidths=widths)
     table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -172,6 +178,7 @@ def _grid_table(s: _Styles, header: list, index_row: Sequence[str], rows: List[l
     return table
 
 def _stamp(s: _Styles, text: str, color) -> Table:
+    """Dấu trạng thái: khung viền màu chứa chữ (đã thanh toán, đã hủy...), đặt bên phải."""
     table = Table([[_p(text, s.stamp(color))]], colWidths=[48 * mm], hAlign="RIGHT")
     table.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 1.3, color),
@@ -206,10 +213,12 @@ def _signatures(s: _Styles, signers: Sequence[tuple], date_value: Optional[datet
     return table
 
 def _build(story: list, footer_text: str) -> bytes:
+    """Dựng file PDF khổ A4 từ `story`, mỗi trang có chân trang; trả về nội dung file dạng bytes."""
     buffer = io.BytesIO()
     printed_at = f"In lúc {datetime.now():%H:%M %d/%m/%Y}"
 
     def on_page(canvas, doc):
+        """Vẽ chân trang: tên tiệm và tên chứng từ bên trái, giờ in và số trang bên phải."""
         canvas.saveState()
         canvas.setFont(FONT, 7.5)
         canvas.setFillColor(MUTED)

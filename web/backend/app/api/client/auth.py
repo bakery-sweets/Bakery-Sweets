@@ -14,6 +14,7 @@ from app.services.auth_service import AuthService
 router = APIRouter()
 
 def to_profile_out(user: User) -> ClientProfileOut:
+    """Đổi `User` (kèm họ tên từ `Customer`) thành thông tin cá nhân trả về cho khách."""
     cust = user.customer
     return ClientProfileOut(
         phone=user.phone,
@@ -25,6 +26,7 @@ def to_profile_out(user: User) -> ClientProfileOut:
 
 @router.post("/register", response_model=ResponseBase[ClientProfileOut], status_code=status.HTTP_201_CREATED, summary="Đăng ký tài khoản khách hàng")
 def register(data: ClientRegisterRequest, db: Session = Depends(get_db)):
+    """Đăng ký tài khoản khách; SĐT từng có tài khoản ẩn thì chuyển thành tài khoản thật, giữ đơn cũ."""
     user, existing_orders = AuthService.register_customer(db, data)
     message = "Đăng ký tài khoản thành công"
     if existing_orders:
@@ -34,6 +36,7 @@ def register(data: ClientRegisterRequest, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=ClientTokenResponse, summary="Đăng nhập tài khoản khách hàng")
 def login(data: ClientLoginRequest, db: Session = Depends(get_db)):
+    """Đăng nhập khách bằng SĐT và mật khẩu, trả JWT kèm thông tin cơ bản."""
     user, token = AuthService.login_customer(db, data.phone, data.password)
     cust = user.customer
     return ClientTokenResponse(
@@ -47,4 +50,5 @@ def login(data: ClientLoginRequest, db: Session = Depends(get_db)):
 
 @router.get("/me", response_model=ResponseBase[ClientProfileOut], summary="Xem thông tin cá nhân khách hàng")
 def get_me(current_user: User = Depends(get_current_user)):
+    """Thông tin cá nhân của người đang đăng nhập."""
     return ResponseBase(data=to_profile_out(current_user))

@@ -1,9 +1,9 @@
-// Logic bộ lọc đơn hàng (không có giao diện): đổi lựa chọn của nhân viên thành điều kiện gửi lên
-// POST /admin/orders/query.
+// Logic bộ lọc đơn hàng (không có giao diện): giữ lựa chọn của nhân viên và đổi thành trường `filters`
+// gửi lên POST /admin/orders/query. Máy chủ (order_search_service.build_where) ghép theo quy tắc:
 //   - Thời gian luôn là phạm vi                               -> VÀ
 //   - Giữa các mục còn lại (thanh toán, mã đơn, bánh, tiền)    -> VÀ hoặc HOẶC theo công tắc "Kết hợp các mục" (mode all / any)
-//       VD: Tháng này + (Momo HOẶC Tổng tiền > 500000) -> pickup_time trong tháng AND (payment_method = Momo OR final_cost > 500000)
-//   - Chọn nhiều giá trị trong một mục (Tiền mặt, Momo)        -> HOẶC (op "in" = IN (...))
+//       VD: Tháng này + (Momo HOẶC Tổng tiền > 500000) -> pickup_time trong tháng AND (payment_method IN (Momo) OR final_cost > 500000)
+//   - Chọn nhiều giá trị trong một mục (Tiền mặt, Momo)        -> HOẶC (IN (...))
 //   - Tổng tiền: =, >, <, >=, <= một giá trị, hoặc "từ ... đến ..." (>= VÀ <=)
 //   (HOẶC còn có ở ô tìm nhanh: gõ nhiều mã đơn / SĐT cách nhau dấu phẩy)
 import { formatVND, PAYMENT_METHOD, PAYMENT_STATUS } from "../../utils/format";
@@ -123,41 +123,32 @@ export function filterError(f) {
   return "";
 }
 
-const c = (field, op, value) => ({ field, op, value });
+// Ô số tiền: để trống thì gửi null (không lọc)
+const amount = (v) => (v === "" || v == null ? null : String(v));
 
-// Các mục trừ thời gian, mỗi mục một nhóm; trong nhóm luôn nối VÀ (VD: tiền từ ... VÀ đến ...)
-function conditionGroups(f) {
-  const groups = [];
-  if (f.methods.length) groups.push([c("payment_method", "in", f.methods)]);
-  if (f.payStatus.length) groups.push([c("payment_status", "in", f.payStatus)]);
-  const code = f.code.trim().replace(/^#/, "");
-  if (code) groups.push([c("order_code", "contains", code)]);
-  if (f.product.trim()) groups.push([c("product_name", "contains", f.product.trim())]);
-  const cost = [];
-  if ((f.costOp || "range") === "range") {
-    if (f.costFrom !== "") cost.push(c("final_cost", ">=", String(f.costFrom)));
-    if (f.costTo !== "") cost.push(c("final_cost", "<=", String(f.costTo)));
-  } else if (f.costValue !== "" && f.costValue != null) {
-    cost.push(c("final_cost", f.costOp, String(f.costValue)));
-  }
-  if (cost.length) groups.push(cost);
-  return groups;
-}
-
-// Dãy điều kiện phẳng gửi lên máy chủ; máy chủ tính VÀ trước HOẶC (giống SQL).
-//  - VÀ:   T1 VÀ T2 VÀ A VÀ B
-//  - HOẶC: chép thời gian vào từng nhánh: (T1 VÀ T2 VÀ A) HOẶC (T1 VÀ T2 VÀ B) = thời gian VÀ (A HOẶC B)
-export function toConditions(f) {
+// Trường `filters` gửi lên máy chủ: chỉ là các ô của khung lọc, máy chủ tự ghép VÀ / HOẶC.
+// Riêng thời gian: các nút "Hôm nay", "7 ngày qua"... đổi thành từ ngày / đến ngày theo giờ máy nhân viên.
+export function toFilterBody(f) {
   const range = dateRange(f);
-  const time = [];
-  if (range?.[0]) time.push(c(f.dateField, ">=", range[0]));
-  if (range?.[1]) time.push(c(f.dateField, "<=", range[1]));
-  const groups = conditionGroups(f);
-  if (f.mode === "any" && groups.length > 1) {
-    return groups.flatMap((g, gi) => [...time, ...g].map((cond, i) => ({ join: i === 0 && gi > 0 ? "or" : "and", ...cond })));
-  }
-  return [...time, ...groups.flat()].map((cond) => ({ join: "and", ...cond }));
+  const costOp = f.costOp || "range";
+  return {
+    date_field: f.dateField,
+    date_from: range?.[0] || null,
+    date_to: range?.[1] || null,
+    methods: f.methods,
+    pay_status: f.payStatus,
+    code: f.code.trim().replace(/^#/, "") || null,
+    product: f.product.trim() || null,
+    cost_op: costOp,
+    cost_from: costOp === "range" ? amount(f.costFrom) : null,
+    cost_to: costOp === "range" ? amount(f.costTo) : null,
+    cost_value: costOp === "range" ? null : amount(f.costValue),
+    mode: f.mode,
+  };
 }
+
+// Có đang lọc nâng cao không (ít nhất một mục có giá trị)
+export const hasFilters = (f) => activeChips(f).length > 0;
 
 // Từng điều kiện đang lọc thành một nhãn có nút ✕: { key, label, clear: phần cần đặt lại khi bỏ nhãn }
 export function activeChips(f) {

@@ -17,6 +17,7 @@ from app.services.realtime_service import RealtimeService
 class AdminProductService:
     @staticmethod
     def get_all(db: Session, category_id: Optional[int] = None, search: Optional[str] = None) -> List[Product]:
+        """Danh sách bánh (kể cả đã ngừng bán), lọc theo danh mục và tên; bánh mới nhất lên trước."""
         query = db.query(Product)
         if category_id:
             query = query.filter(Product.category_id == category_id)
@@ -26,6 +27,7 @@ class AdminProductService:
 
     @staticmethod
     def get_by_id(db: Session, product_id: int) -> Product:
+        """Lấy một bánh theo mã; không có thì ném `NotFoundError`."""
         product = db.query(Product).filter(Product.product_id == product_id).first()
         if not product:
             raise NotFoundError("Không tìm thấy sản phẩm")
@@ -33,6 +35,7 @@ class AdminProductService:
 
     @staticmethod
     def create(db: Session, data: ProductCreate) -> Product:
+        """Thêm bánh cùng các size (giá, tồn kho) trong một lần commit; phát `products_changed` (created)."""
         product = Product(
             product_name=data.product_name,
             category_id=data.category_id,
@@ -61,6 +64,7 @@ class AdminProductService:
 
     @staticmethod
     def update(db: Session, product_id: int, data: ProductUpdate) -> Product:
+        """Sửa thông tin bánh; có gửi `sizes` thì xóa hết size cũ rồi tạo lại; phát `products_changed`."""
         product = db.query(Product).filter(Product.product_id == product_id).first()
         if not product:
             raise NotFoundError("Không tìm thấy sản phẩm để cập nhật")
@@ -139,6 +143,7 @@ class AdminProductService:
             v = r.values
 
             def error(key: str, message: str):
+                """Ghi một lỗi cho dòng Excel đang xét, gắn vào cột ứng với `key`."""
                 errors.append(ExcelRowError(row=r.row, column=spec.header(key), message=message))
 
             if v["product_id"] is None or v["size_id"] is None:

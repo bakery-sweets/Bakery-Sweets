@@ -21,6 +21,7 @@ from app.schemas.common import PageOut, ResponseBase
 router = APIRouter()
 
 def _to_receipt_out(r) -> ImportReceiptOut:
+    """Đổi `ImportReceipt` thành `ImportReceiptOut` kèm nhà cung cấp, tổng số lượng và các dòng chi tiết."""
     return ImportReceiptOut(
         import_id=r.import_id,
         import_code=r.import_code,
@@ -53,6 +54,7 @@ def list_suppliers(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Danh sách nhà cung cấp để chọn khi tạo phiếu nhập (chỉ admin)."""
     suppliers = AdminImportReceiptService.get_suppliers(db)
     return ResponseBase(data=[SupplierOut.model_validate(s, from_attributes=True) for s in suppliers])
 
@@ -65,6 +67,7 @@ def page_receipts(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Danh sách phiếu nhập có phân trang, lọc theo tab trạng thái và tìm theo mã phiếu, nhà cung cấp."""
     items, meta = AdminImportReceiptService.page(db, tab, keyword, page, page_size)
     return ResponseBase(data=PageOut[ImportReceiptOut](items=[_to_receipt_out(r) for r in items], **meta))
 
@@ -74,6 +77,7 @@ def download_excel_template(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Tải file Excel mẫu (điền sẵn danh sách bánh, size) để nhập phiếu hàng loạt."""
     content = ExcelExportService.input_template(IMPORT_RECEIPT_TEMPLATE, AdminImportReceiptService.excel_template_rows(db))
     return file_response(content, IMPORT_RECEIPT_TEMPLATE.filename, XLSX)
 
@@ -83,6 +87,7 @@ async def preview_excel(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Đọc và kiểm tra file Excel phiếu nhập, trả dòng hợp lệ và lỗi; chưa lưu gì vào CSDL."""
     content = await read_upload(file)
     preview = AdminImportReceiptService.preview_excel(db, content, file.filename)
     message = f"Đọc được {len(preview.lines)} dòng hợp lệ"
@@ -96,6 +101,7 @@ def export_receipt_pdf(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Xuất phiếu nhập kho ra file PDF để tải về."""
     receipt = AdminImportReceiptService.get_by_id(db, import_id)
     return file_response(PdfExportService.import_receipt(receipt), f"phieu-nhap-{receipt.import_code}.pdf", PDF)
 
@@ -105,6 +111,7 @@ def create_receipt(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Tạo phiếu nhập kèm chi tiết (form chính–phụ); tạo ở trạng thái `Completed` thì cộng kho luôn."""
     receipt = AdminImportReceiptService.create(db, data)
     message = "Đã tạo phiếu và nhập kho thành công" if receipt.status == "Completed" else "Đã lưu phiếu nhập tạm"
     return ResponseBase(message=message, data=_to_receipt_out(receipt))
@@ -116,6 +123,7 @@ def update_receipt_status(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Xác nhận (cộng kho) hoặc hủy phiếu nhập đang chờ."""
     receipt = AdminImportReceiptService.update_status(db, import_id, data.status)
     message = "Đã nhập kho, tồn kho bánh đã được cộng thêm" if data.status == "Completed" else "Đã hủy phiếu nhập"
     return ResponseBase(message=message, data=_to_receipt_out(receipt))

@@ -10,6 +10,7 @@ from app.schemas.common import ResponseBase
 router = APIRouter()
 
 def _to_promotion_out(p, used_count: int) -> AdminPromotionOut:
+    """Đổi `Promotion` thành `AdminPromotionOut` kèm số lượt đã dùng và các bậc giảm xếp theo giá trị đơn."""
     return AdminPromotionOut(
         promotion_id=p.promotion_id,
         promotion_code=p.promotion_code,
@@ -33,6 +34,7 @@ def _to_promotion_out(p, used_count: int) -> AdminPromotionOut:
     )
 
 def _single_out(db: Session, p) -> AdminPromotionOut:
+    """Đổi một voucher chương trình thành schema trả về, tự tra số lượt đã dùng."""
     return _to_promotion_out(p, AdminPromotionService.used_counts(db).get(p.promotion_id, 0))
 
 @router.get("", response_model=ResponseBase[List[AdminPromotionOut]], summary="Lấy danh sách voucher")
@@ -40,6 +42,7 @@ def list_promotions(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Danh sách voucher chương trình kèm các bậc giảm và số lượt đã dùng (chỉ admin)."""
     used = AdminPromotionService.used_counts(db)
     promos = AdminPromotionService.get_all(db)
     return ResponseBase(data=[_to_promotion_out(p, used.get(p.promotion_id, 0)) for p in promos])
@@ -50,6 +53,7 @@ def create_promotion(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Tạo voucher chương trình mới cùng các bậc giảm theo giá trị đơn (chỉ admin)."""
     promo = AdminPromotionService.create(db, data)
     return ResponseBase(message="Tạo voucher thành công", data=_single_out(db, promo))
 
@@ -60,6 +64,7 @@ def update_promotion(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Sửa voucher chương trình; các bậc giảm cũ được thay bằng danh sách mới (chỉ admin)."""
     promo = AdminPromotionService.update(db, promotion_id, data)
     return ResponseBase(message="Cập nhật voucher thành công", data=_single_out(db, promo))
 
@@ -70,5 +75,6 @@ def update_promotion_status(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Đổi trạng thái voucher chương trình (tạm dừng thay cho xóa vì voucher đã gắn với đơn)."""
     promo = AdminPromotionService.update_status(db, promotion_id, data.status)
     return ResponseBase(message="Cập nhật trạng thái voucher thành công", data=_single_out(db, promo))

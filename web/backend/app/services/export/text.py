@@ -8,16 +8,19 @@ DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tá
 GROUP_UNITS = ["", "nghìn", "triệu", "tỷ", "nghìn tỷ", "triệu tỷ"]
 
 def to_int(value: Optional[Number]) -> int:
+    """Làm tròn số về số nguyên gần nhất (.5 làm tròn lên); `None` coi là 0."""
     return int(Decimal(str(value or 0)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 def money(value: Optional[Number], unit: str = " đ") -> str:
-    """130000 -> '130.000 đ' (dấu chấm ngăn cách hàng nghìn như cách viết ở Việt Nam)"""
+    """Định dạng số tiền: 130000 -> '130.000 đ' (dấu chấm ngăn cách hàng nghìn như cách viết ở Việt Nam)"""
     return f"{to_int(value):,}".replace(",", ".") + unit
 
 def date_time(value: Optional[datetime]) -> str:
+    """Định dạng 'giờ:phút ngày/tháng/năm'; không có giá trị thì trả '—'."""
     return value.strftime("%H:%M %d/%m/%Y") if value else "—"
 
 def date_only(value: Optional[datetime]) -> str:
+    """Định dạng 'ngày/tháng/năm'; không có giá trị thì trả '—'."""
     return value.strftime("%d/%m/%Y") if value else "—"
 
 def _read_group(n: int, full: bool) -> List[str]:
@@ -45,7 +48,7 @@ def _read_group(n: int, full: bool) -> List[str]:
     return words
 
 def money_in_words(value: Optional[Number]) -> str:
-    """1250000 -> 'Một triệu hai trăm năm mươi nghìn đồng'"""
+    """Đọc số tiền bằng chữ: 1250000 -> 'Một triệu hai trăm năm mươi nghìn đồng'"""
     n = to_int(value)
     if n <= 0:
         return "Không đồng"

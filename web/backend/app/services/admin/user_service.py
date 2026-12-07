@@ -15,6 +15,7 @@ ROLES = ("admin", "staff", "customer")
 class AdminUserService:
     @staticmethod
     def _get_or_404(db: Session, phone: str, message: str) -> User:
+        """Lấy tài khoản theo SĐT; không có thì ném `NotFoundError` với `message`."""
         user = db.query(User).filter(User.phone == phone).first()
         if not user:
             raise NotFoundError(message)
@@ -22,6 +23,7 @@ class AdminUserService:
 
     @staticmethod
     def _kick_if_locked(user: User, was_active: bool):
+        """Tài khoản vừa từ hoạt động chuyển sang khóa thì gọi `kick_user` để đăng xuất ngay qua realtime."""
         # Vừa bị khóa: đăng xuất ngay trên mọi thiết bị đang mở App / Web
         if was_active and user.status == "locked":
             RealtimeService.kick_user(user.phone, "account_locked", {"reason": user.lock_reason})
@@ -56,6 +58,7 @@ class AdminUserService:
 
     @staticmethod
     def create_user(db: Session, data: AdminUserCreateIn) -> User:
+        """Cấp tài khoản mới (users + customers, mật khẩu băm bcrypt); trùng SĐT/email thì `BadRequestError`."""
         if db.query(User).filter(User.phone == data.phone).first():
             raise BadRequestError("Số điện thoại này đã được đăng ký tài khoản")
 
@@ -86,6 +89,7 @@ class AdminUserService:
 
     @staticmethod
     def update_user(db: Session, admin: User, phone: str, data: AdminUserUpdateIn) -> User:
+        """Sửa email, vai trò, trạng thái, họ tên; không cho tự hạ quyền hay tự khóa; vừa khóa thì `kick_user`."""
         target_user = AdminUserService._get_or_404(db, phone, "Không tìm thấy tài khoản")
         was_active = target_user.status == "active"
 

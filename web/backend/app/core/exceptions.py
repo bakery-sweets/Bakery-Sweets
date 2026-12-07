@@ -8,6 +8,7 @@ class AppError(Exception):
     code: str | None = None
 
     def __init__(self, detail: str):
+        """Lưu thông báo lỗi `detail` để tầng API trả về cho client."""
         super().__init__(detail)
         self.detail = detail
 

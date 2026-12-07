@@ -39,15 +39,18 @@ GUEST_INVOICE_TTL = timedelta(days=7)
 
 
 def _guest_invoice_key() -> str:
+    """Khóa ký riêng cho token tải hóa đơn, suy ra từ `SECRET_KEY`."""
     return f"{settings.SECRET_KEY}:guest-invoice"
 
 
 def create_guest_invoice_token(order_id: int) -> str:
+    """Tạo token cho khách không đăng nhập tải hóa đơn của đúng 1 đơn, hết hạn sau 7 ngày."""
     payload = {"oid": order_id, "exp": datetime.now(timezone.utc) + GUEST_INVOICE_TTL}
     return jwt.encode(payload, _guest_invoice_key(), algorithm=settings.ALGORITHM)
 
 
 def verify_guest_invoice_token(token: str, order_id: int) -> bool:
+    """Kiểm tra token tải hóa đơn còn hạn, đúng chữ ký và đúng mã đơn `order_id`."""
     try:
         payload = jwt.decode(token, _guest_invoice_key(), algorithms=[settings.ALGORITHM])
     except JWTError:

@@ -33,12 +33,14 @@ class SingleUseVoucherGenerate(BaseModel):
     @field_validator("batch_name", mode="before")
     @classmethod
     def blank_to_none(cls, v):
+        """Bỏ khoảng trắng hai đầu tên đợt mã; chuỗi rỗng thì đổi thành `None`."""
         if isinstance(v, str) and not v.strip():
             return None
         return v.strip() if isinstance(v, str) else v
 
     @model_validator(mode="after")
     def check_rules(self):
+        """Giảm % không quá 100; giảm tiền cố định thì bỏ mức trần; hạn dùng phải ở tương lai."""
         if self.discount_type == "percent":
             if self.discount_value > 100:
                 raise PydanticCustomError("percent_too_high", "Phần trăm giảm không được vượt quá 100%")
@@ -99,12 +101,14 @@ class ProductPromotionInput(BaseModel):
     @field_validator("note", mode="before")
     @classmethod
     def blank_to_none(cls, v):
+        """Bỏ khoảng trắng hai đầu ghi chú nội bộ; chuỗi rỗng thì đổi thành `None`."""
         if isinstance(v, str) and not v.strip():
             return None
         return v.strip() if isinstance(v, str) else v
 
     @model_validator(mode="after")
     def check_dates(self):
+        """Thời điểm kết thúc khuyến mãi phải sau thời điểm bắt đầu."""
         if self.end_date <= self.start_date:
             raise PydanticCustomError("end_before_start", "Thời điểm kết thúc phải sau thời điểm bắt đầu")
         return self

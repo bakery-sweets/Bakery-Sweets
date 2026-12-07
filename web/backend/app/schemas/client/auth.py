@@ -13,11 +13,13 @@ class ClientRegisterRequest(BaseModel):
     @field_validator("phone", mode="before")
     @classmethod
     def normalize_phone(cls, v):
+        """Bỏ mọi khoảng trắng trong SĐT đăng ký."""
         return re.sub(r"\s+", "", str(v or ""))
 
     @field_validator("first_name", "last_name", mode="before")
     @classmethod
     def strip_name(cls, v):
+        """Bỏ khoảng trắng hai đầu họ và tên."""
         return str(v or "").strip()
 
 class ClientLoginRequest(BaseModel):

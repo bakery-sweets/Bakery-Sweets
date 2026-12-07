@@ -21,6 +21,7 @@ from app.schemas.common import ResponseBase
 router = APIRouter()
 
 def _to_product_out(p) -> AdminProductOut:
+    """Đổi `Product` thành `AdminProductOut` kèm loại bánh và giá, tồn kho từng size."""
     sizes_out = [
         ProductSizeOut(
             id=s.id,
@@ -51,6 +52,7 @@ def list_products(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Danh sách bánh (kể cả đã ngừng bán), lọc theo loại và tên (chỉ admin)."""
     products = AdminProductService.get_all(db, category_id=category_id, search=search)
     return ResponseBase(data=[_to_product_out(p) for p in products])
 
@@ -59,6 +61,7 @@ async def upload_product_image(
     file: UploadFile = File(...),
     admin: User = Depends(get_current_admin),
 ):
+    """Tải ảnh bánh lên (kiểm tra đuôi và dung lượng), trả về URL ảnh đã lưu."""
     content = await file.read()
     saved = AdminUploadService.save_product_image(file.filename, content)
     return ResponseBase(message="Tải ảnh thành công", data=saved)
@@ -69,6 +72,7 @@ def download_price_template(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Tải file Excel mẫu điền sẵn giá hiện tại của từng bánh/size để sửa giá hàng loạt."""
     content = ExcelExportService.input_template(PRICE_TEMPLATE, AdminProductService.price_template_rows(db))
     return file_response(content, PRICE_TEMPLATE.filename, XLSX)
 
@@ -78,6 +82,7 @@ async def preview_price_excel(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Đọc file Excel giá bán, so với giá hiện tại và trả các dòng thay đổi, lỗi; chưa lưu."""
     content = await read_upload(file)
     preview = AdminProductService.preview_price_excel(db, content, file.filename)
     message = f"Có {len(preview.changes)} giá thay đổi"
@@ -91,6 +96,7 @@ def bulk_update_prices(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Đổi giá nhiều bánh/size trong một giao dịch: một dòng lỗi thì không đổi dòng nào."""
     changed = AdminProductService.apply_prices(db, data.items)
     return ResponseBase(
         message=f"Đã cập nhật giá cho {len(data.items)} kích cỡ của {len(changed)} bánh",
@@ -103,6 +109,7 @@ def get_product(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Xem chi tiết một bánh kèm các size, giá và tồn kho (chỉ admin)."""
     product = AdminProductService.get_by_id(db, product_id)
     return ResponseBase(data=_to_product_out(product))
 
@@ -112,6 +119,7 @@ def create_product(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Thêm bánh mới cùng các size (giá, tồn kho) và báo realtime cho các trang đang mở."""
     product = AdminProductService.create(db, data)
     return ResponseBase(message="Thêm sản phẩm thành công", data=_to_product_out(product))
 
@@ -122,5 +130,6 @@ def update_product(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Sửa thông tin bánh (kể cả đổi trạng thái ngừng bán); có gửi `sizes` thì thay toàn bộ size."""
     product = AdminProductService.update(db, product_id, data)
     return ResponseBase(message="Cập nhật sản phẩm thành công", data=_to_product_out(product))

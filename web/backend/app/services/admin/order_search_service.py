@@ -1,164 +1,114 @@
 """
-Tìm kiếm nâng cao đơn hàng: ghép nhiều điều kiện "trường - phép so sánh - giá trị" bằng AND / OR.
+Lọc nâng cao đơn hàng (khung "Lọc nâng cao" ở trang Quản lý đơn hàng) và danh sách đơn phân trang.
 
-Thứ tự ưu tiên giống SQL: AND trước OR.
-    A AND B OR C AND D   ->   (A AND B) OR (C AND D)
-Cách làm: cắt dãy điều kiện tại mỗi chữ OR thành các nhóm; trong nhóm nối AND, giữa các nhóm nối OR.
+Quy tắc ghép điều kiện:
+    thời gian VÀ (mục 1 [VÀ / HOẶC] mục 2 [VÀ / HOẶC] ...)
+- Thời gian (ngày hẹn lấy / ngày đặt) luôn nối VÀ.
+- Chọn nhiều giá trị trong một mục (VD: Tiền mặt, Momo) là HOẶC: payment_method IN ('COD', 'Momo').
+- Giữa các mục còn lại (thanh toán, mã đơn, bánh, tổng tiền) nối VÀ hoặc HOẶC theo công tắc `mode`.
+VD: Tháng này + (Momo HOẶC Tổng tiền > 500000)
+    -> pickup_time trong tháng AND (payment_method IN ('Momo') OR final_cost > 500000)
 """
+# math.ceil: làm tròn lên khi tính số trang
 import math
+# re: tách chuỗi tìm nhanh theo dấu phẩy / chấm phẩy
 import re
-from datetime import date, datetime, time, timedelta
-from decimal import Decimal, InvalidOperation
-from typing import List, Tuple
-from sqlalchemy import and_, case, func, not_, or_
+# Đổi ngày thành mốc giờ khi lọc thời gian
+from datetime import datetime, time, timedelta
+# Khai báo kiểu
+from typing import Tuple
+# Các hàm ghép điều kiện SQL: AND, CASE, hàm SQL, OR
+from sqlalchemy import and_, case, func, or_
+# Phiên CSDL
 from sqlalchemy.orm import Session
-from app.core.exceptions import BadRequestError
-from thesweets_common.models.order import Order, OrderDetail, ORDER_STATUSES, PAYMENT_METHODS
+# Model đơn, CTHĐ và danh sách trạng thái đơn
+from thesweets_common.models.order import Order, OrderDetail, ORDER_STATUSES
+# Model bánh (lọc theo tên bánh)
 from thesweets_common.models.product import Product
+# Model khách (tìm nhanh theo SĐT tài khoản khách)
 from thesweets_common.models.user import Customer
-from app.schemas.admin.order import AdminOrderQueryIn, OrderSearchCondition
+# Schema body danh sách và các ô lọc nâng cao
+from app.schemas.admin.order import AdminOrderFilters, AdminOrderQueryIn
+# Các trạng thái đang xử lý và câu SELECT đơn có nạp sẵn quan hệ
 from app.services.admin.order_service import ACTIVE_STATUSES, AdminOrderService
+# escape_like: thoát ký tự % _ khi tìm LIKE; fold_d: coi đ như d khi tìm
 from app.services.pagination import escape_like, fold_d
+# Múi giờ Việt Nam (tính "hôm nay")
 from app.services.client.order_service import VN_TZ
 
-TEXT_OPS = {"=", "!=", "contains", "not_contains", "starts_with"}
-COMPARE_OPS = {"=", "!=", ">", ">=", "<", "<="}
-ENUM_OPS = {"=", "!=", "in"}
-
-# Trường được phép tìm -> (cột, kiểu). Chỉ cho tìm trên danh sách này, không nhận tên cột tùy ý từ client
-TEXT_FIELDS = {
-    "order_code": Order.order_code,
-    "recipient_name": Order.recipient_name,
-    "recipient_phone": Order.recipient_phone,
-}
-ENUM_FIELDS = {
-    "status": (Order.status, ORDER_STATUSES),
-    "payment_method": (Order.payment_method, PAYMENT_METHODS),
-    "payment_status": (Order.payment_status, ("Unpaid", "Paid", "Refunded")),
-}
-NUMBER_FIELDS = {"final_cost": Order.final_cost, "total_quantity": Order.total_quantity}
-DATE_FIELDS = {"order_date": Order.order_date, "pickup_time": Order.pickup_time}
-
-# Từ khóa: khớp một trong ba cột mã đơn, tên người nhận, SĐT người nhận
-KEYWORD_COLUMNS = (Order.order_code, Order.recipient_name, Order.recipient_phone)
-
-FIELD_LABELS = {
-    "keyword": "Từ khóa", "order_code": "Mã đơn", "recipient_name": "Tên người nhận", "recipient_phone": "SĐT người nhận",
-    "product_name": "Tên bánh", "status": "Trạng thái", "payment_method": "Hình thức thanh toán",
-    "payment_status": "Thanh toán", "final_cost": "Tổng tiền", "total_quantity": "Số lượng bánh",
-    "order_date": "Ngày đặt", "pickup_time": "Ngày lấy bánh",
-}
-
-def _text_expr(column, op: str, value: str):
-    """Điều kiện trên cột chữ. Collation utf8mb4_unicode_ci của CSDL đã không phân biệt hoa thường"""
-    if op in ("=", "!="):
-        expr = column == value
-    elif op == "starts_with":
-        expr = column.like(f"{escape_like(value)}%", escape="\\")
-    else:  # contains / not_contains
-        expr = column.like(f"%{escape_like(value)}%", escape="\\")
-    return not_(expr) if op in ("!=", "not_contains") else expr
+# Cột ngày được phép lọc: client chỉ chọn được 1 trong 2 cột này, không gửi tên cột tùy ý
+DATE_COLUMNS = {"pickup_time": Order.pickup_time, "order_date": Order.order_date}
 
 def _compare(column, op: str, value):
+    """Biểu thức so sánh cột với giá trị theo phép `=`, `>`, `<`, `>=`, `<=`."""
+    # Tra bảng: phép -> biểu thức SQL tương ứng
     return {
-        "=": column == value, "!=": column != value,
+        "=": column == value,
         ">": column > value, ">=": column >= value,
         "<": column < value, "<=": column <= value,
     }[op]
 
-def _date_expr(column, op: str, d: date):
-    """Cột kiểu DATETIME so với một NGÀY: '= 05/10' nghĩa là trong khoảng [05/10 00:00, 06/10 00:00)"""
-    start = datetime.combine(d, time.min)
-    end = start + timedelta(days=1)
-    return {
-        "=": and_(column >= start, column < end),
-        "!=": or_(column < start, column >= end),
-        ">": column >= end,
-        ">=": column >= start,
-        "<": column < start,
-        "<=": column < end,
-    }[op]
+def _contains(column, text: str):
+    """Cột chứa chuỗi `text`: LIKE '%text%' (đã thoát % và _ người dùng gõ)."""
+    return column.like(f"%{escape_like(text)}%", escape="\\")
 
-def _condition_expr(c: OrderSearchCondition):
-    label = FIELD_LABELS[c.field]
+def _cost_expr(f: AdminOrderFilters):
+    """Điều kiện tổng tiền: "từ ... đến ..." hoặc so với một giá trị; không nhập gì thì None."""
+    # Kiểu "Trong khoảng": từ cost_from đến cost_to, được để trống một đầu
+    if f.cost_op == "range":
+        parts = []
+        if f.cost_from is not None:
+            parts.append(Order.final_cost >= f.cost_from)
+        if f.cost_to is not None:
+            parts.append(Order.final_cost <= f.cost_to)
+        # Hai đầu của khoảng cùng thuộc một mục nên luôn nối VÀ
+        return and_(*parts) if parts else None
+    # Các phép còn lại: so tổng tiền với một giá trị
+    if f.cost_value is None:
+        return None
+    return _compare(Order.final_cost, f.cost_op, f.cost_value)
 
-    def check_op(allowed: set):
-        if c.op not in allowed:
-            raise BadRequestError(f"Phép so sánh \"{c.op}\" không dùng được cho \"{label}\"")
+def build_where(f: AdminOrderFilters) -> list:
+    """Đổi các ô lọc nâng cao thành danh sách điều kiện WHERE (các phần tử nối VÀ với nhau)."""
+    where = []
 
-    # Phép "in" nhận danh sách giá trị, các phép khác nhận một giá trị
-    if c.op == "in":
-        check_op(ENUM_OPS if c.field in ENUM_FIELDS else set())
-        values = [v.strip() for v in c.value] if isinstance(c.value, list) else []
-        if not values or not all(values):
-            raise BadRequestError(f"Chưa chọn giá trị nào cho \"{label}\"")
-        column, allowed = ENUM_FIELDS[c.field]
-        wrong = [v for v in values if v not in allowed]
-        if wrong:
-            raise BadRequestError(f"\"{wrong[0]}\" không phải giá trị hợp lệ của \"{label}\"")
-        return column.in_(values)   # WHERE status IN ('Completed', 'Processing') = status = A OR status = B
+    # ===== 1. Thời gian: luôn VÀ =====
+    # Cột ngày đang chọn: ngày hẹn lấy hoặc ngày đặt
+    column = DATE_COLUMNS[f.date_field]
+    # Từ ngày: từ 00:00 của ngày đó
+    if f.date_from:
+        where.append(column >= datetime.combine(f.date_from, time.min))
+    # Đến ngày: trước 00:00 ngày hôm sau, để lấy đủ giờ phút của ngày cuối
+    if f.date_to:
+        where.append(column < datetime.combine(f.date_to + timedelta(days=1), time.min))
 
-    if isinstance(c.value, list):
-        raise BadRequestError(f"\"{label}\" chỉ nhận một giá trị")
-    value = c.value.strip()
-    if not value:
-        raise BadRequestError(f"Chưa nhập giá trị cho điều kiện \"{label}\"")
+    # ===== 2. Mỗi mục còn lại thành 1 điều kiện =====
+    sections = []
+    # Chọn nhiều hình thức thanh toán = HOẶC: payment_method IN (...)
+    if f.methods:
+        sections.append(Order.payment_method.in_(f.methods))
+    # Chọn nhiều tình trạng thanh toán = HOẶC: payment_status IN (...)
+    if f.pay_status:
+        sections.append(Order.payment_status.in_(f.pay_status))
+    # Mã đơn chứa chuỗi đã nhập
+    if f.code:
+        sections.append(_contains(Order.order_code, f.code))
+    # Đơn có ít nhất một bánh tên chứa chuỗi đã nhập: EXISTS (SELECT ... FROM order_detail JOIN product ...)
+    if f.product:
+        sections.append(Order.details.any(OrderDetail.product.has(_contains(Product.product_name, f.product))))
+    # Tổng tiền
+    cost = _cost_expr(f)
+    if cost is not None:
+        sections.append(cost)
 
-    if c.field == "keyword":
-        check_op(TEXT_OPS)
-        positive = {"!=": "=", "not_contains": "contains"}.get(c.op, c.op)
-        expr = or_(*(_text_expr(col, positive, value) for col in KEYWORD_COLUMNS))
-        return not_(expr) if positive != c.op else expr
-
-    if c.field in TEXT_FIELDS:
-        check_op(TEXT_OPS)
-        return _text_expr(TEXT_FIELDS[c.field], c.op, value)
-
-    if c.field == "product_name":
-        # Đơn có ít nhất một món thỏa điều kiện: EXISTS (SELECT ... FROM order_detail JOIN product ...)
-        check_op(TEXT_OPS)
-        positive = {"!=": "=", "not_contains": "contains"}.get(c.op, c.op)
-        expr = Order.details.any(OrderDetail.product.has(_text_expr(Product.product_name, positive, value)))
-        return not_(expr) if positive != c.op else expr
-
-    if c.field in ENUM_FIELDS:
-        check_op(ENUM_OPS)
-        column, allowed = ENUM_FIELDS[c.field]
-        if value not in allowed:
-            raise BadRequestError(f"\"{value}\" không phải giá trị hợp lệ của \"{label}\"")
-        return _compare(column, c.op, value)
-
-    if c.field in NUMBER_FIELDS:
-        check_op(COMPARE_OPS)
-        try:
-            number = Decimal(value.replace(".", "").replace(",", "")) if c.field == "final_cost" else int(value)
-        except (InvalidOperation, ValueError):
-            raise BadRequestError(f"\"{label}\" phải là số")
-        return _compare(NUMBER_FIELDS[c.field], c.op, number)
-
-    # Ngày
-    check_op(COMPARE_OPS)
-    try:
-        d = date.fromisoformat(value)
-    except ValueError:
-        raise BadRequestError(f"\"{label}\" phải là ngày dạng YYYY-MM-DD")
-    return _date_expr(DATE_FIELDS[c.field], c.op, d)
-
-def build_where(conditions: List[OrderSearchCondition]):
-    """Ghép các điều kiện thành 1 biểu thức WHERE: AND trong nhóm, OR giữa các nhóm"""
-    groups: List[list] = []
-    for i, c in enumerate(conditions):
-        expr = _condition_expr(c)
-        if i == 0 or c.join == "or":
-            groups.append([expr])     # OR: mở nhóm mới
-        else:
-            groups[-1].append(expr)   # AND: thêm vào nhóm hiện tại
-    return or_(*(and_(*g) for g in groups))
+    # ===== 3. Giữa các mục: VÀ hoặc HOẶC theo công tắc =====
+    if sections:
+        where.append(and_(*sections) if f.mode == "all" else or_(*sections))
+    return where
 
 # ===================== Danh sách đơn phân trang (màn hình Quản lý đơn hàng) =====================
 
-TIME_FIELDS = {"order_date", "pickup_time"}
-
+# Tìm nhanh tối đa 20 giá trị một lần
 MAX_SEARCH_TERMS = 20
 
 def _quick_search(keyword: str):
@@ -166,21 +116,29 @@ def _quick_search(keyword: str):
     Ô tìm nhanh. Gõ nhiều giá trị cách nhau dấu phẩy (hoặc chấm phẩy) để tra nhiều đơn cùng lúc:
     "DH001, DH005, 0903998877" -> đơn khớp giá trị 1 HOẶC giá trị 2 HOẶC giá trị 3.
     """
+    # Tách theo , hoặc ; bỏ khoảng trắng, bỏ giá trị rỗng, lấy tối đa 20 giá trị
     terms = [t.strip() for t in re.split(r"[,;]", keyword) if t.strip().lstrip("#")][:MAX_SEARCH_TERMS]
+    # Nối các giá trị bằng OR; không có giá trị nào thì None (không lọc)
     return or_(*(_search_term(t) for t in terms)) if terms else None
 
 def _search_term(keyword: str):
     """Một giá trị tìm kiếm: mã đơn, tên người nhận (không dấu cũng được), SĐT người nhận / SĐT tài khoản khách"""
+    # Bỏ dấu # đầu, đổi đ -> d để gõ "dao" vẫn ra "Đào"
     text = keyword.strip().lstrip("#").replace("đ", "d").replace("Đ", "D")
+    # Mẫu LIKE '%giá trị%'
     pattern = f"%{escape_like(text)}%"
+    # Khớp mã đơn hoặc tên người nhận
     conds = [
         Order.order_code.like(pattern, escape="\\"),
         fold_d(Order.recipient_name).like(pattern, escape="\\"),
     ]
+    # Bỏ khoảng trắng để xét có phải SĐT không
     digits = re.sub(r"\s+", "", text)
+    # Toàn chữ số thì tìm thêm theo SĐT người nhận và SĐT tài khoản khách
     if digits.isdigit():
         phone = f"%{digits}%"
         conds += [Order.recipient_phone.like(phone), Order.customer.has(Customer.phone.like(phone))]
+    # Khớp 1 trong các điều kiện trên là được
     return or_(*conds)
 
 class AdminOrderListService:
@@ -191,42 +149,56 @@ class AdminOrderListService:
         Không tìm kiếm và không chọn thời gian: đơn đang xử lý hiện đủ, đơn Hoàn tất / Đã hủy chỉ lấy các đơn
         xong trong hôm nay (theo thời điểm cập nhật cuối) — đúng nhu cầu ca làm việc & đối soát cuối ngày.
         """
-        where = []
-        if q.conditions:
-            where.append(build_where(q.conditions))
+        # Danh sách điều kiện WHERE (nối VÀ với nhau), bắt đầu bằng các điều kiện lọc nâng cao
+        where = build_where(q.filters)
+        # Biểu thức tìm nhanh (None nếu ô tìm nhanh trống)
         search = _quick_search(q.keyword or "")
+        # Từ khóa thật sự dùng (rỗng nếu không tìm nhanh)
         keyword = (q.keyword or "").strip() if search is not None else ""
+        # Có tìm nhanh thì thêm vào WHERE
         if search is not None:
             where.append(search)
 
-        finished_today_only = not keyword and not any(c.field in TIME_FIELDS for c in q.conditions)
+        # Không tìm nhanh và không lọc theo ngày -> đơn đã xong chỉ lấy của hôm nay
+        finished_today_only = not keyword and not (q.filters.date_from or q.filters.date_to)
         if finished_today_only:
+            # 00:00 hôm nay theo giờ Việt Nam
             today = datetime.combine(datetime.now(VN_TZ).date(), time.min)
+            # Đơn đang xử lý HOẶC đơn cập nhật từ hôm nay
             where.append(or_(Order.status.in_(ACTIVE_STATUSES), Order.updated_at >= today))
 
         # Số đơn từng tab: SELECT status, COUNT(*) ... GROUP BY status
         by_status = dict(
             db.query(Order.status, func.count(Order.order_id)).filter(*where).group_by(Order.status).all()
         )
+        # Tab "Tất cả" = tổng mọi trạng thái; trạng thái không có đơn thì 0
         counts = {"all": sum(by_status.values()), **{s: by_status.get(s, 0) for s in ORDER_STATUSES}}
 
+        # Tổng số đơn của tab đang chọn
         total = counts[q.tab]
+        # Tổng số trang (ít nhất 1)
         total_pages = max(1, math.ceil(total / q.page_size))
+        # Trang yêu cầu vượt quá số trang thì về trang cuối
         page = min(q.page, total_pages)
 
+        # SELECT đơn (nạp sẵn CTHĐ, log, khách...) với các điều kiện WHERE ở trên
         query = AdminOrderService.list_query(db).filter(*where)
+        # Không phải tab "Tất cả" thì lọc thêm theo trạng thái của tab
         if q.tab != "all":
             query = query.filter(Order.status == q.tab)
         # Đơn đang xử lý lên trước, trong mỗi nhóm đơn mới nhất lên trước
+        # CASE WHEN status IN (đang xử lý) THEN 0 ELSE 1 END
         active_first = case((Order.status.in_(ACTIVE_STATUSES), 0), else_=1)
         items = (
-            query.order_by(active_first, Order.order_id.desc())
-            .offset((page - 1) * q.page_size)
-            .limit(q.page_size)
+            query.order_by(active_first, Order.order_id.desc())   # sắp: đang xử lý trước, mới nhất trước
+            .offset((page - 1) * q.page_size)                     # bỏ qua các đơn của trang trước
+            .limit(q.page_size)                                   # lấy đúng số đơn của 1 trang
             .all()
         )
+        # Thông tin phân trang trả kèm
         meta = {
             "total": total, "page": page, "page_size": q.page_size, "total_pages": total_pages,
             "counts": counts, "finished_today_only": finished_today_only,
         }
+        # Trả về (các đơn của trang, thông tin phân trang)
         return items, meta

@@ -13,6 +13,7 @@ def get_cart(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
+    """Giỏ hàng của khách kèm giá sau ưu đãi, tồn kho và tổng tiền."""
     return ResponseBase(data=ClientCartService.get_cart_summary(db, user))
 
 @router.post("/items", response_model=ResponseBase, status_code=status.HTTP_201_CREATED, summary="Thêm món bánh vào giỏ")
@@ -21,6 +22,7 @@ def add_to_cart(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
+    """Thêm bánh vào giỏ (cộng dồn nếu đã có); kiểm tra còn bán và đủ tồn kho."""
     ClientCartService.add_item(db, user, data)
     return ResponseBase(message="Đã thêm vào giỏ hàng")
 
@@ -31,6 +33,7 @@ def update_cart_item(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
+    """Đổi số lượng một món trong giỏ (≤ 0 thì xóa); vượt tồn kho thì báo hết hàng."""
     ClientCartService.update_quantity(db, user, cart_id, data.quantity)
     return ResponseBase(message="Cập nhật giỏ hàng thành công")
 
@@ -40,6 +43,7 @@ def remove_cart_item(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
+    """Xóa một món khỏi giỏ của chính khách đó."""
     ClientCartService.remove_item(db, user, cart_id)
     return ResponseBase(message="Đã xóa khỏi giỏ hàng")
 
@@ -48,5 +52,6 @@ def clear_cart(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
+    """Xóa toàn bộ giỏ hàng của khách."""
     ClientCartService.clear_cart(db, user)
     return ResponseBase(message="Đã dọn sạch giỏ hàng")

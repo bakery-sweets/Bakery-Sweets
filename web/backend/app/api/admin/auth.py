@@ -8,6 +8,7 @@ router = APIRouter()
 
 @router.post("/login", response_model=AdminTokenResponse, summary="Đăng nhập tài khoản Quản trị viên")
 def admin_login(data: AdminLoginRequest, db: Session = Depends(get_db)):
+    """Đăng nhập trang quản trị bằng SĐT hoặc email; chỉ admin/staff chưa bị khóa, trả JWT và vai trò."""
     user, token = AuthService.login_backoffice(db, data.username, data.password)
     return AdminTokenResponse(
         access_token=token,

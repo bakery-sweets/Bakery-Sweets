@@ -21,6 +21,7 @@ from app.core.security import create_guest_invoice_token
 router = APIRouter()
 
 def _to_client_order_out(o) -> ClientOrderOut:
+    """Đổi `Order` thành `ClientOrderOut` cho khách: chi tiết món, mã giảm đã dùng, tiền và trạng thái."""
     details_out = [
         ClientOrderDetailOut(
             product_id=d.product_id,
@@ -65,6 +66,7 @@ def create_order(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
+    """Khách đã đăng nhập đặt hàng; server khóa tồn kho, tự tính lại giá và voucher trong một giao dịch."""
     order = ClientOrderService.create_order(db, require_customer_id(user), data)
     return ResponseBase(message="Đặt hàng thành công", data=_to_client_order_out(order))
 
@@ -74,6 +76,7 @@ def create_guest_order(
     db: Session = Depends(get_db),
     user: Optional[User] = Depends(get_optional_current_user),
 ):
+    """Đặt hàng không đăng nhập (gắn tài khoản ẩn theo SĐT); trả kèm token tải hóa đơn của đơn này."""
     order = ClientOrderService.create_guest_order(db, data, current_user=user)
     out = _to_client_order_out(order)
     # Khách không có token đăng nhập: cấp token chỉ dùng để tải hóa đơn của đúng đơn này
@@ -86,6 +89,7 @@ def download_guest_invoice(
     token: str = Query(..., description="invoice_token trả về lúc đặt hàng"),
     db: Session = Depends(get_db),
 ):
+    """Tải PDF hóa đơn của đơn đặt không đăng nhập; cần đúng token cấp lúc đặt hàng."""
     order = ClientOrderService.get_guest_invoice_order(db, order_id, token)
     return file_response(PdfExportService.order_invoice(order), f"hoa-don-{order.order_code}.pdf", PDF)
 
@@ -94,6 +98,7 @@ def get_my_orders(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
+    """Lịch sử đơn hàng của khách đang đăng nhập, đơn mới nhất lên trước."""
     orders = ClientOrderService.get_my_orders(db, require_customer_id(user))
     return ResponseBase(data=[_to_client_order_out(o) for o in orders])
 
@@ -103,6 +108,7 @@ def download_my_invoice(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
+    """Tải PDF hóa đơn của một đơn thuộc chính khách đang đăng nhập."""
     order = ClientOrderService.get_order_by_id(db, require_customer_id(user), order_id)
     return file_response(PdfExportService.order_invoice(order), f"hoa-don-{order.order_code}.pdf", PDF)
 
@@ -113,6 +119,7 @@ def cancel_my_order(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_customer),
 ):
+    """Khách hủy đơn còn chờ xử lý (`Pending`); hoàn kho và trả mã dùng 1 lần nếu có."""
     note = data.note if data else None
     order = ClientOrderService.cancel_order(db, require_customer_id(user), order_id, note)
     return ResponseBase(message="Hủy đơn hàng thành công", data=_to_client_order_out(order))

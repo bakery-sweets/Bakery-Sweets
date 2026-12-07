@@ -18,8 +18,10 @@ STATUS_CODES = {
 }
 
 def register_exception_handlers(app: FastAPI) -> None:
+    """Đăng ký handler đổi mọi lỗi nghiệp vụ `AppError` thành HTTP response."""
     @app.exception_handler(AppError)
     async def handle_app_error(request: Request, exc: AppError):
+        """Trả JSON `{detail, code}` với mã HTTP theo `STATUS_CODES` (lỗi lạ thì 500)."""
         # Giữ định dạng {"detail": ...} giống HTTPException để client không phải đổi cách đọc lỗi
         status_code = next((code for cls, code in STATUS_CODES.items() if isinstance(exc, cls)), 500)
         content = {"detail": exc.detail}

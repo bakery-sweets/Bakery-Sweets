@@ -27,6 +27,7 @@ single_use_router = APIRouter()
 
 
 def _voucher_out(v: SingleUseVoucher) -> SingleUseVoucherOut:
+    """Đổi `SingleUseVoucher` thành schema trả về: mô tả mức giảm, hết hạn chưa, đơn và khách đã dùng."""
     customer = v.used_by_customer
     return SingleUseVoucherOut(
         voucher_id=v.voucher_id,
@@ -57,6 +58,7 @@ def list_single_use_vouchers(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Danh sách mã dùng 1 lần, lọc theo trạng thái và tìm theo mã hoặc tên đợt phát hành (chỉ admin)."""
     vouchers = AdminSingleUseVoucherService.get_all(db, status=status, search=search)
     return ResponseBase(data=[_voucher_out(v) for v in vouchers])
 
@@ -72,6 +74,7 @@ def generate_single_use_vouchers(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Sinh ngẫu nhiên một đợt mã dùng 1 lần theo cấu hình mức giảm, ghi người tạo (chỉ admin)."""
     vouchers = AdminSingleUseVoucherService.generate(db, data, created_by=admin.phone)
     return ResponseBase(
         message=f"Đã tạo {len(vouchers)} mã giảm giá",
@@ -90,6 +93,7 @@ def update_single_use_status(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Vô hiệu hóa hoặc kích hoạt lại mã dùng 1 lần; mã đã dùng thì báo lỗi."""
     v = AdminSingleUseVoucherService.update_status(db, voucher_id, data.status)
     message = "Đã vô hiệu hóa mã" if data.status == "Disabled" else "Đã kích hoạt lại mã"
     return ResponseBase(message=message, data=_voucher_out(v))
@@ -101,6 +105,7 @@ product_promo_router = APIRouter()
 
 
 def _product_promo_out(p: ProductPromotion) -> ProductPromotionOut:
+    """Đổi `ProductPromotion` thành schema trả về kèm bánh, size, tình trạng hiệu lực và giá sau giảm."""
     return ProductPromotionOut(
         id=p.id,
         product_id=p.product_id,
@@ -124,6 +129,7 @@ def list_product_promotions(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Danh sách ưu đãi giảm % theo sản phẩm, ưu đãi mới nhất lên trước (chỉ admin)."""
     return ResponseBase(data=[_product_promo_out(p) for p in AdminProductPromotionService.get_all(db)])
 
 
@@ -138,6 +144,7 @@ def create_product_promotion(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Tạo ưu đãi giảm % cho một bánh (một size hoặc mọi size nếu bỏ trống size)."""
     p = AdminProductPromotionService.create(db, data)
     return ResponseBase(message="Tạo ưu đãi sản phẩm thành công", data=_product_promo_out(p))
 
@@ -149,6 +156,7 @@ def update_product_promotion(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Sửa ưu đãi sản phẩm sau khi kiểm tra lại bánh và size (chỉ admin)."""
     p = AdminProductPromotionService.update(db, promo_id, data)
     return ResponseBase(message="Cập nhật ưu đãi sản phẩm thành công", data=_product_promo_out(p))
 
@@ -164,6 +172,7 @@ def update_product_promotion_status(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Tạm dừng hoặc tiếp tục ưu đãi sản phẩm (chỉ admin)."""
     p = AdminProductPromotionService.update_status(db, promo_id, data.status)
     return ResponseBase(message="Cập nhật trạng thái ưu đãi thành công", data=_product_promo_out(p))
 
@@ -174,5 +183,6 @@ def delete_product_promotion(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
+    """Xóa hẳn ưu đãi sản phẩm; đơn cũ không đổi vì giá đã lưu trong `order_detail`."""
     AdminProductPromotionService.delete(db, promo_id)
     return ResponseBase(message="Đã xóa ưu đãi sản phẩm")

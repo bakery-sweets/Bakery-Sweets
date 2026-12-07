@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import AdminHeader from "../components/AdminHeader";
 import CreateOrderModal, { WALK_IN_PHONE } from "../components/CreateOrderModal";
 import AdvancedOrderFilter from "../components/AdvancedOrderFilter";
-import { EMPTY_FILTERS, describeFilters, toConditions } from "../components/orderFilters";
+import { EMPTY_FILTERS, describeFilters, hasFilters, toFilterBody } from "../components/orderFilters";
 import { adminOrdersApi } from "../../api/admin";
 import { formatVND, formatDateTime, apiErrorMessage, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS } from "../../utils/format";
 import popup from "../../utils/popup";
@@ -164,7 +164,7 @@ export default function OrderList() {
   const loadSeq = useRef(0);
   // Chuyển đơn bằng phím ↑/↓ sang trang khác: sau khi tải trang mới thì mở đơn đầu ("first") / cuối ("last")
   const pendingSelect = useRef(null);
-  const conditions = useMemo(() => toConditions(filters), [filters]);
+  const filterBody = useMemo(() => toFilterBody(filters), [filters]);
   const reload = () => setReloadKey((k) => k + 1);
 
   // Mở modal tạo đơn khi đi từ nút "Tạo Đơn Nhanh" ở Dashboard (/admin/orders?create=true),
@@ -211,17 +211,17 @@ export default function OrderList() {
   }, [search]);
 
   // Chỉ tải một trang đơn (theo tab, tìm kiếm, lọc nâng cao) và số đơn từng tab — không tải toàn bộ lịch sử đơn
-  const requestKey = JSON.stringify([activeTab, currentPage, pageSize, debouncedSearch, conditions]);
+  const requestKey = JSON.stringify([activeTab, currentPage, pageSize, debouncedSearch, filterBody]);
   const loadOrders = useCallback(async () => {
     const seq = ++loadSeq.current;
-    const key = JSON.stringify([activeTab, currentPage, pageSize, debouncedSearch, conditions]);
+    const key = JSON.stringify([activeTab, currentPage, pageSize, debouncedSearch, filterBody]);
     try {
       const res = await adminOrdersApi.query({
         tab: activeTab,
         page: currentPage,
         page_size: pageSize,
         keyword: debouncedSearch || null,
-        conditions,
+        filters: filterBody,
       });
       if (seq !== loadSeq.current) return;
       const d = res.data;
@@ -250,7 +250,7 @@ export default function OrderList() {
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
-  }, [activeTab, currentPage, pageSize, debouncedSearch, conditions]);
+  }, [activeTab, currentPage, pageSize, debouncedSearch, filterBody]);
 
   // Tải lại khi đổi tab / trang / tìm kiếm / bộ lọc (hoặc gọi reload); tự làm mới định kỳ khi tab trình duyệt đang hiển thị
   useEffect(() => {
@@ -436,7 +436,7 @@ export default function OrderList() {
   };
 
   const query = debouncedSearch;
-  const filtering = conditions.length > 0;
+  const filtering = hasFilters(filters);
   //đếm số lượng tab (máy chủ đếm sẵn)
   const countFor = (key) => counts[key] ?? 0;
   //Phân trang (máy chủ trả sẵn đúng trang đang xem)

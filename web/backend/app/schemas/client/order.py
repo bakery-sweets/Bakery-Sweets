@@ -22,6 +22,7 @@ class CheckoutRequest(BaseModel):
     @field_validator("notes")
     @classmethod
     def validate_notes(cls, v: Optional[str]) -> Optional[str]:
+        """Kiểm tra ghi chú: tối đa 200 ký tự, 50 chữ, chữ dài ≤ 25 ký tự, không lặp 1 ký tự từ 5 lần."""
         if v:
             v_trimmed = v.strip()
             if not v_trimmed:
@@ -55,6 +56,7 @@ class GuestCheckoutRequest(CheckoutRequest):
     @field_validator("customer_name", "recipient_name")
     @classmethod
     def validate_name(cls, v: str) -> str:
+        """Gộp khoảng trắng thừa trong tên người đặt / người nhận; độ dài phải từ 2 đến 100 ký tự."""
         v = " ".join(v.split())
         if len(v) < 2:
             raise PydanticCustomError("name_required", "Vui lòng nhập họ tên (ít nhất 2 ký tự)")
@@ -65,6 +67,7 @@ class GuestCheckoutRequest(CheckoutRequest):
     @field_validator("customer_phone", "recipient_phone")
     @classmethod
     def validate_phone(cls, v: str) -> str:
+        """Bỏ khoảng trắng trong SĐT người đặt / người nhận; bắt buộc 10 chữ số, bắt đầu bằng 0."""
         v = re.sub(r"\s+", "", v)
         if not PHONE_PATTERN.match(v):
             raise PydanticCustomError("phone_invalid", "Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng 0")

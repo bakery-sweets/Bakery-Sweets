@@ -33,9 +33,11 @@ MAX_ERRORS = 200
 # ---------------------------------------------------------------- Ép kiểu ô Excel
 
 def is_blank(value: Any) -> bool:
+    """Ô được coi là trống: `None` hoặc chuỗi chỉ có khoảng trắng."""
     return value is None or (isinstance(value, str) and not value.strip())
 
 def parse_text(value: Any, max_len: int = 500) -> Optional[str]:
+    """Đọc ô dạng chữ: ô trống trả `None`, số như 12.0 thành 12; dài quá `max_len` thì báo lỗi."""
     if is_blank(value):
         return None
     if isinstance(value, float) and value.is_integer():
@@ -46,6 +48,7 @@ def parse_text(value: Any, max_len: int = 500) -> Optional[str]:
     return text
 
 def parse_int(value: Any) -> Optional[int]:
+    """Đọc ô số nguyên (chấp nhận 1.000 / 1,000); số có phần lẻ, ngày giờ hay chữ thì báo lỗi."""
     if is_blank(value):
         return None
     if isinstance(value, bool) or isinstance(value, (datetime, date, time)):
@@ -67,6 +70,7 @@ def parse_int(value: Any) -> Optional[int]:
 MONEY_LIMIT = Decimal("10") ** 13  # DECIMAL(15, 2)
 
 def parse_money(value: Any) -> Optional[Decimal]:
+    """Đọc ô số tiền (bỏ đ/₫/vnđ, hiểu 1.250.000 và 1,250,000); làm tròn 2 số lẻ, không âm, dưới 10^13."""
     if is_blank(value):
         return None
     if isinstance(value, bool) or isinstance(value, (datetime, date, time)):
@@ -124,6 +128,7 @@ class TemplateSpec:
     guide: Sequence[str] = field(default_factory=tuple)
 
     def header(self, key: str) -> str:
+        """Tên tiêu đề hiển thị của cột có `key` tương ứng."""
         return next(c.header for c in self.columns if c.key == key)
 
 @dataclass
@@ -134,6 +139,7 @@ class ParsedRow:
 # ---------------------------------------------------------------- Đọc file
 
 def _open_workbook(content: bytes, filename: Optional[str]):
+    """Kiểm tra đuôi .xlsx, file rỗng, tối đa 2 MB, đúng file zip rồi mở workbook ở chế độ chỉ đọc."""
     if not (filename or "").lower().endswith(".xlsx"):
         raise BadRequestError("Chỉ hỗ trợ file Excel .xlsx (hãy dùng file mẫu tải từ hệ thống)")
     if not content:
@@ -150,6 +156,7 @@ def _open_workbook(content: bytes, filename: Optional[str]):
         raise BadRequestError("Không đọc được file Excel, file có thể bị hỏng")
 
 def _check_template(wb, spec: TemplateSpec):
+    """Đọc mã mẫu trong sheet ẩn `_meta`; khác `spec.code` (sai mẫu hoặc mẫu cũ) thì `BadRequestError`."""
     code = None
     if META_SHEET in wb.sheetnames:
         for row in wb[META_SHEET].iter_rows(min_row=1, max_row=5, max_col=2, values_only=True):
@@ -162,11 +169,13 @@ def _check_template(wb, spec: TemplateSpec):
         )
 
 def _data_sheet(wb):
+    """Lấy sheet nhập liệu (`DATA_SHEET`); không có (bị đổi tên) thì `BadRequestError`."""
     if DATA_SHEET in wb.sheetnames:
         return wb[DATA_SHEET]
     raise BadRequestError(f"Không tìm thấy sheet \"{DATA_SHEET}\" trong file. Đừng đổi tên sheet của file mẫu.")
 
 def _check_headers(ws, spec: TemplateSpec):
+    """Dòng tiêu đề (dòng 5) phải đúng tên từng cột của mẫu; thêm, xóa, đổi tên cột thì `BadRequestError`."""
     header = next(
         ws.iter_rows(min_row=HEADER_ROW, max_row=HEADER_ROW, max_col=len(spec.columns), values_only=True),
         (),
