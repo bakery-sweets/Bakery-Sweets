@@ -34,6 +34,7 @@ class ReportSummaryOut(BaseModel):
 
 class PeriodProductOut(BaseModel):
     """Một sản phẩm bán chạy trong một kỳ (dùng cho biểu đồ top 3 theo kỳ)"""
+    product_id: int
     name: str
     category: str
     quantity: int
@@ -42,6 +43,8 @@ class PeriodProductOut(BaseModel):
 class TimeRowOut(BaseModel):
     """Một dòng của bảng thu - chi theo ngày / tháng / quý / năm"""
     label: str
+    from_date: date             # Ngày đầu và ngày cuối của kỳ (để mở danh sách hóa đơn của kỳ)
+    to_date: date
     invoice_count: int
     revenue: Decimal
     import_count: int
@@ -51,12 +54,14 @@ class TimeRowOut(BaseModel):
 
 class ProductSaleOut(BaseModel):
     """Doanh thu một sản phẩm trong khoảng ngày lọc (dùng cho biểu đồ)"""
+    product_id: int
     name: str
     category: str
     quantity: int
     amount: Decimal             # Tiền bánh = đơn giá x số lượng (trước giảm giá voucher)
 
 class PivotRowOut(BaseModel):
+    key: str                    # Khóa để mở danh sách hóa đơn của dòng: SĐT/tên nhân viên, mã khách hàng, mã sản phẩm
     name: str
     sub: Optional[str] = None   # SĐT (nhân viên, khách hàng) hoặc danh mục (sản phẩm)
     count: int                  # Số hóa đơn (nhân viên, khách hàng) hoặc số lượng bán (sản phẩm)

@@ -7,7 +7,9 @@ from app.api.files import file_response, XLSX
 from app.core.exceptions import BadRequestError
 from thesweets_common.models.user import User
 from app.services.admin.report_service import AdminReportService
+from app.services.admin.report_invoice_service import AdminReportInvoiceService
 from app.schemas.admin.report import MAX_DETAIL_DAYS, GroupBy, ReportFilter, RevenueReportOut, TopProductsByQuarterOut
+from app.schemas.admin.report_invoice import ReportDimension, ReportInvoiceFilter, ReportInvoicePageOut
 from app.schemas.common import ResponseBase
 
 router = APIRouter()
@@ -47,6 +49,20 @@ def get_revenue_report(
     db: Session = Depends(get_db),
 ):
     return ResponseBase(data=AdminReportService.revenue_report(db, f))
+
+@router.get("/report/invoices", response_model=ResponseBase[ReportInvoicePageOut], summary="Danh sách hóa đơn của một dòng thống kê (xem chi tiết)")
+def get_report_invoices(
+    dimension: ReportDimension = Query(..., description="period: một kỳ | staff: nhân viên | customer: khách hàng | product: sản phẩm"),
+    key: Optional[str] = Query(None, description="Khóa của dòng: SĐT/tên nhân viên, mã khách hàng, mã sản phẩm; period bỏ trống"),
+    from_date: date = Query(..., description="Từ ngày (YYYY-MM-DD)"),
+    to_date: date = Query(..., description="Đến ngày (YYYY-MM-DD)"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=50),
+    admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    f = ReportInvoiceFilter(dimension=dimension, key=key, from_date=from_date, to_date=to_date, page=page, page_size=page_size)
+    return ResponseBase(data=AdminReportInvoiceService.invoices(db, f))
 
 @router.get("/report/export", summary="Xuất báo cáo doanh thu ra file Excel")
 def export_revenue_report(

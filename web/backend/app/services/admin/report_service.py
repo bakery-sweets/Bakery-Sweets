@@ -48,6 +48,21 @@ def _period_label(group: GroupBy, key: PeriodKey) -> str:
         return f"Quý {key[1]}/{key[0]}"
     return f"Năm {key}"
 
+def _period_bounds(group: GroupBy, key: PeriodKey) -> Tuple[date, date]:
+    """Ngày đầu và ngày cuối của một kỳ"""
+    if group == "day":
+        return key, key
+    if group == "month":
+        year, month = key
+        nxt = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
+        return date(year, month, 1), nxt - timedelta(days=1)
+    if group == "quarter":
+        year, q = key
+        first = date(year, 3 * q - 2, 1)
+        nxt = date(year + 1, 1, 1) if q == 4 else date(year, 3 * q + 1, 1)
+        return first, nxt - timedelta(days=1)
+    return date(key, 1, 1), date(key, 12, 31)
+
 def _period_keys(group: GroupBy, from_date: date, to_date: date) -> List[PeriodKey]:
     """Mọi kỳ nằm trong [from_date, to_date] theo thứ tự thời gian, kể cả kỳ không phát sinh"""
     keys: List[PeriodKey] = []
@@ -59,11 +74,15 @@ def _period_keys(group: GroupBy, from_date: date, to_date: date) -> List[PeriodK
         d += timedelta(days=1)
     return keys
 
-def _full_name(person) -> str:
+def full_name(person) -> str:
     return " ".join(p for p in (person.first_name, person.last_name) if p).strip()
 
-def _add(acc: Dict[Hashable, dict], row_key: Hashable, name: str, sub: str, period: PeriodKey, amount: Decimal, count: int):
-    row = acc.setdefault(row_key, {"name": name, "sub": sub, "values": {}, "count": 0})
+def staff_key(name: str, phone: str) -> str:
+    """Khóa của một nhân viên trong bảng thống kê: SĐT, không có SĐT thì dùng tên hiển thị"""
+    return phone or name
+
+def _add(acc: Dict[Hashable, dict], row_key: str, name: str, sub: str, period: PeriodKey, amount: Decimal, count: int):
+    row = acc.setdefault(row_key, {"key": row_key, "name": name, "sub": sub, "values": {}, "count": 0})
     row["values"][period] = row["values"].get(period, ZERO) + amount
     row["count"] += count
 
@@ -71,7 +90,7 @@ def _pivot(group: GroupBy, periods: List[PeriodKey], acc: Dict[Hashable, dict]) 
     rows = []
     for r in acc.values():
         values = [r["values"].get(p, ZERO) for p in periods]
-        rows.append(PivotRowOut(name=r["name"], sub=r["sub"], count=r["count"], values=values, total=sum(values, ZERO)))
+        rows.append(PivotRowOut(key=r["key"], name=r["name"], sub=r["sub"], count=r["count"], values=values, total=sum(values, ZERO)))
     rows.sort(key=lambda r: (-r.total, r.name))
     column_totals = [sum((r.values[i] for r in rows), ZERO) for i in range(len(periods))]
     return PivotTableOut(
@@ -165,7 +184,7 @@ class AdminReportService:
         return ExcelExportService.revenue_report(report, orders), filename
 
     @staticmethod
-    def _staff_of_orders(db: Session, start: datetime, end: datetime) -> Dict[int, Tuple[str, str]]:
+    def staff_of_orders(db: Session, start: datetime, end: datetime) -> Dict[int, Tuple[str, str]]:
         """
         Nhân viên lập hóa đơn = người chuyển đơn sang 'Completed' (lần đầu) trong lịch sử trạng thái.
         changed_by lưu SĐT tài khoản nhân viên; trả về {order_id: (tên, SĐT)}.
@@ -189,7 +208,7 @@ class AdminReportService:
             db.query(User).options(selectinload(User.customer)).filter(User.phone.in_(phones)).all()
             if phones else []
         )
-        names = {u.phone: (_full_name(u.customer) if u.customer else "") or u.email for u in users}
+        names = {u.phone: (full_name(u.customer) if u.customer else "") or u.email for u in users}
         return {
             order_id: (names[phone], phone) if phone in names else (phone or UNKNOWN_STAFF, "")
             for order_id, phone in first_by_order.items()
@@ -260,6 +279,7 @@ class AdminReportService:
         for o in orders:
             for d in o.details:
                 row = sales.setdefault(d.product_id, {
+                    "product_id": d.product_id,
                     "name": d.product.product_name if d.product else f"#{d.product_id}",
                     "category": d.product.category.category_name if d.product and d.product.category else "Khác",
                     "quantity": 0,
@@ -285,6 +305,7 @@ class AdminReportService:
             b["revenue"] += o.final_cost
             for d in o.details:
                 row = period_sales[period].setdefault(d.product_id, {
+                    "product_id": d.product_id,
                     "name": d.product.product_name if d.product else f"#{d.product_id}",
                     "category": d.product.category.category_name if d.product and d.product.category else "Khác",
                     "quantity": 0,
@@ -299,6 +320,9 @@ class AdminReportService:
         by_time = [
             TimeRowOut(
                 label=_period_label(f.group_by, p),
+                # Kỳ đầu / cuối có thể bị cắt bởi khoảng ngày đang xem (xem theo ngày)
+                from_date=max(_period_bounds(f.group_by, p)[0], t_from),
+                to_date=min(_period_bounds(f.group_by, p)[1], t_to),
                 profit=b["revenue"] - b["expense"],
                 # Top 3 sản phẩm của kỳ: giảm dần theo tiền, bằng tiền thì theo tên
                 top_products=[
@@ -315,7 +339,7 @@ class AdminReportService:
         d_start = datetime.combine(f.detail_from_date, time.min)
         d_end = datetime.combine(f.detail_to_date + timedelta(days=1), time.min)
         d_periods = _period_keys(d_group, f.detail_from_date, f.detail_to_date)
-        staff_of = AdminReportService._staff_of_orders(db, d_start, d_end)
+        staff_of = AdminReportService.staff_of_orders(db, d_start, d_end)
         by_staff: Dict[Hashable, dict] = {}
         by_customer: Dict[Hashable, dict] = {}
         by_product: Dict[Hashable, dict] = {}
@@ -324,16 +348,16 @@ class AdminReportService:
                 continue
             period = _period_key(d_group, o.order_date)
             staff_name, staff_phone = staff_of.get(o.order_id, (UNKNOWN_STAFF, ""))
-            _add(by_staff, (staff_name, staff_phone), staff_name, staff_phone, period, o.final_cost, 1)
+            _add(by_staff, staff_key(staff_name, staff_phone), staff_name, staff_phone, period, o.final_cost, 1)
 
             c = o.customer
-            customer_name = (_full_name(c) if c else "") or o.recipient_name
-            _add(by_customer, o.customer_id, customer_name, c.phone if c else o.recipient_phone, period, o.final_cost, 1)
+            customer_name = (full_name(c) if c else "") or o.recipient_name
+            _add(by_customer, str(o.customer_id), customer_name, c.phone if c else o.recipient_phone, period, o.final_cost, 1)
 
             for d in o.details:
                 category = d.product.category.category_name if d.product and d.product.category else "Khác"
                 product_name = d.product.product_name if d.product else f"#{d.product_id}"
-                _add(by_product, d.product_id, product_name, category, period, d.price * d.quantity, d.quantity)
+                _add(by_product, str(d.product_id), product_name, category, period, d.price * d.quantity, d.quantity)
 
         report = RevenueReportOut(
             from_date=f.from_date,

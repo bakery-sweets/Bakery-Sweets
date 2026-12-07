@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiErrorMessage } from "../../utils/format";
 
 // Danh sách phân trang ở máy chủ (giống trang Quản lý đơn hàng): mỗi lần chỉ tải đúng trang đang xem.
-//   fetchPage(params) -> Promise<{ data: { items, total, page, page_size, total_pages, counts } }>
+//   fetchPage(params) -> Promise<{ data: { items, total, page, page_size, total_pages, counts, summary? } }>
 //   query:    tham số lọc (tab, vai trò...); đổi thì về trang 1
 //   keyword:  ô tìm kiếm, gửi lên máy chủ sau khi ngừng gõ 300ms
 //   onLoaded: gọi sau mỗi lần tải xong (đồng bộ dòng đang mở, chuyển dòng sang trang khác...)
@@ -62,6 +62,8 @@ export default function useServerList(fetchPage, { query = {}, keyword = "", err
     total: data.total,
     totalPages: Math.max(1, data.total_pages || 1),
     counts: data.counts || {},
+    // Phần tổng máy chủ trả kèm (nếu có), VD tổng tiền của mọi hóa đơn khớp bộ lọc
+    summary: data.summary || null,
     page,
     setPage,
     pageSize,

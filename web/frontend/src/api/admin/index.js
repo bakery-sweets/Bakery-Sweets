@@ -73,6 +73,8 @@ export const adminStatisticalApi = {
   getReport: (params) => axiosClient.get("/admin/statistical/report", { params }),
   // Top N sản phẩm theo 4 quý: params { year, limit }
   getTopProductsByQuarter: (params) => axiosClient.get("/admin/statistical/top-products-by-quarter", { params }),
+  // Hóa đơn của một dòng thống kê (form phụ khi xem chi tiết): params { dimension: period | staff | customer | product, key, from_date, to_date, page, page_size }
+  getReportInvoices: (params) => axiosClient.get("/admin/statistical/report/invoices", { params }),
   // Báo cáo doanh thu dạng Excel (trả về Blob)
   exportReport: (params) => axiosClient.get("/admin/statistical/report/export", { params, responseType: "blob" }),
 };

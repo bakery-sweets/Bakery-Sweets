@@ -12,7 +12,7 @@ Mô phỏng đúng luồng nghiệp vụ của app:
 File SQL sinh ra chạy SAU data.sql (dùng tiếp ID của dữ liệu mẫu), gói trong 1 transaction.
 
 Chạy:  python database/generate_recent_data.py [--end "2026-11-18 14:00"] [--months 3] [--seed 2026]
-       python database/generate_recent_data.py --start 2024-01-01      (dữ liệu nhiều năm cho báo cáo thống kê)
+       python database/generate_recent_data.py --start 2023-01-01      (dữ liệu nhiều năm cho báo cáo thống kê)
 
 Dữ liệu nhiều năm: tiệm tăng trưởng dần qua từng năm, có mùa cao điểm trong năm, nghỉ 3 ngày Tết Nguyên đán.
 """
@@ -88,9 +88,9 @@ PICKUP_HOURS = {7: 1, 8: 3, 9: 4, 10: 5, 11: 4, 12: 2.5, 13: 2, 14: 3, 15: 4.5,
 BROWSE_HOURS = {7: 1, 8: 2, 9: 3, 10: 4, 11: 4, 12: 5, 13: 4, 14: 3, 15: 3, 16: 3,
                 17: 3, 18: 3, 19: 4, 20: 6, 21: 6, 22: 4, 23: 2}
 
-MID_AUTUMN = {2024: date(2024, 9, 17), 2025: date(2025, 10, 6), 2026: date(2026, 9, 25), 2027: date(2027, 9, 15)}
+MID_AUTUMN = {2022: date(2022, 9, 10), 2023: date(2023, 9, 29), 2024: date(2024, 9, 17), 2025: date(2025, 10, 6), 2026: date(2026, 9, 25), 2027: date(2027, 9, 15)}
 # Mùng 1 Tết Nguyên đán: tiệm nghỉ mùng 1 - mùng 3
-TET = {2024: date(2024, 2, 10), 2025: date(2025, 1, 29), 2026: date(2026, 2, 17), 2027: date(2027, 2, 6)}
+TET = {2022: date(2022, 2, 1), 2023: date(2023, 1, 22), 2024: date(2024, 2, 10), 2025: date(2025, 1, 29), 2026: date(2026, 2, 17), 2027: date(2027, 2, 6)}
 # Mùa vụ trong năm (chỉ áp cho dữ liệu dài hơn 1 năm): cuối năm nhiều dịp lễ, sau Tết và giữa năm vắng hơn
 MONTH_FACTOR = {1: 1.05, 2: 0.85, 3: 1.0, 4: 0.92, 5: 0.95, 6: 0.97, 7: 0.93, 8: 0.98, 9: 1.08, 10: 1.12, 11: 1.08, 12: 1.2}
 # Xu hướng từng bánh khi dữ liệu dài hơn 1 năm: hệ số độ phổ biến lúc bắt đầu -> lúc kết thúc (tăng / giảm dần đều)
