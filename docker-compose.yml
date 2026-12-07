@@ -59,7 +59,7 @@ services:
   # DB SEED — nạp dữ liệu mẫu rồi tự tắt (database/seed.sh)
   #   Mỗi lần `docker compose up`: dữ liệu mẫu trên git đổi (hoặc CSDL mới) thì xóa & nạp lại
   #   createTable.sql -> data.sql -> data_recent.sql; không đổi thì bỏ qua, giữ dữ liệu đang có.
-  #   Dữ liệu bán hàng 01/2024 - nay sinh bằng: python database/generate_recent_data.py --start 2024-01-01
+  #   Dữ liệu bán hàng 01/2023 - nay sinh bằng: python database/generate_recent_data.py --start 2023-01-01
   #   Tắt tự nạp lại: SEED_AUTO_RESET=false trong .env
   # ============================================================
   db_seed:

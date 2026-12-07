@@ -19,7 +19,7 @@ Ports: web 3000 (admin at `/admin/login`), web API 5000 (`/docs`), realtime `ws:
 
 **Seed data.** The `db_seed` service runs [database/seed.sh](database/seed.sh). It hashes `createTable.sql` + `data.sql` + `data_recent.sql`. If the hash changed, the next `docker compose up` **drops every table**, including tables no longer in `createTable.sql`, **and reloads the DB**. Editing any of those three files therefore wipes local data. To keep data, set `SEED_AUTO_RESET=false`. To force a reload: `docker compose run --rm -e SEED_FORCE=true db_seed`. Do not run `docker compose down -v` without asking.
 
-To regenerate the 2024-to-now sales data: `python database/generate_recent_data.py --start 2024-01-01`. Its `NEXT_*_ID` constants must match the last IDs used in `data.sql`.
+To regenerate the 2023-to-now sales data: `python database/generate_recent_data.py --start 2023-01-01` (on Windows set `PYTHONIOENCODING=utf-8` first, or the final summary print fails). Its `NEXT_*_ID` constants must match the last IDs used in `data.sql`.
 
 Demo accounts (password `123`): admin `0900000000` / `admin@thesweets.com`, customers `0912345678` and `0987654321`.
 

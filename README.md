@@ -38,7 +38,7 @@ cp .env.example .env      # điền mật khẩu DB và khóa bí mật (file .e
 docker compose up --build
 ```
 
-Dữ liệu mẫu (bán hàng từ 01/2024 đến nay) được service `db_seed` tự nạp: sau khi `git pull` mà dữ liệu mẫu đổi thì lần `docker compose up` kế tiếp tự xóa & nạp lại đúng như repo (không cần xóa volume). Muốn giữ dữ liệu đang có thì đặt `SEED_AUTO_RESET=false` trong `.env`.
+Dữ liệu mẫu (bán hàng từ 01/2023 đến nay) được service `db_seed` tự nạp: sau khi `git pull` mà dữ liệu mẫu đổi thì lần `docker compose up` kế tiếp tự xóa & nạp lại đúng như repo (không cần xóa volume). Muốn giữ dữ liệu đang có thì đặt `SEED_AUTO_RESET=false` trong `.env`.
 
 Chạy từng server ngoài Docker: mỗi thư mục `web/backend`, `realtime` có `.env.example` riêng, và cần `pip install -e <đường dẫn tới common>`.
 
