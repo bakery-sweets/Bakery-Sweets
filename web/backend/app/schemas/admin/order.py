@@ -174,14 +174,11 @@ class AdminVoucherCheckOut(BaseModel):
     final_amount: Decimal
 
 # ===== Lọc nâng cao đơn hàng: nhận thẳng các ô của khung "Lọc nâng cao" =====
-# Máy chủ ghép (order_search_service.build_where):  thời gian VÀ (mục 1 [VÀ / HOẶC] mục 2 [VÀ / HOẶC] ...)
-#   - Thời gian luôn VÀ
+# Máy chủ ghép (order_search_service.build_where):
+#   - Giữa các mục (thời gian, thanh toán, mã đơn, bánh, tổng tiền) -> VÀ
 #   - Chọn nhiều giá trị trong một mục (VD: Tiền mặt, Momo) -> HOẶC
-#   - Giữa các mục còn lại -> VÀ hoặc HOẶC theo công tắc `mode`
 PaymentMethod = Literal["COD", "Banking", "Momo", "Credit Card", "VNPay"]
 PaymentStatus = Literal["Unpaid", "Paid", "Refunded"]
-# "range" = từ ... đến ...; các phép còn lại so tổng tiền với một giá trị
-CostOp = Literal["range", "=", ">", "<", ">=", "<="]
 
 class AdminOrderFilters(BaseModel):
     # Lọc thời gian theo ngày hẹn lấy hay ngày đặt
@@ -197,15 +194,11 @@ class AdminOrderFilters(BaseModel):
     code: Optional[str] = Field(None, max_length=50)
     # Đơn có ít nhất một bánh mà tên chứa chuỗi này
     product: Optional[str] = Field(None, max_length=100)
-    # Tổng tiền: "range" dùng cost_from / cost_to, phép khác dùng cost_value
-    cost_op: CostOp = "range"
+    # Tổng tiền từ ... đến ..., được để trống một đầu
     cost_from: Optional[Decimal] = Field(None, ge=0)
     cost_to: Optional[Decimal] = Field(None, ge=0)
-    cost_value: Optional[Decimal] = Field(None, ge=0)
-    # Kết hợp các mục (trừ thời gian): "all" = VÀ, "any" = HOẶC
-    mode: Literal["all", "any"] = "all"
 
-    @field_validator("date_from", "date_to", "code", "product", "cost_from", "cost_to", "cost_value", mode="before")
+    @field_validator("date_from", "date_to", "code", "product", "cost_from", "cost_to", mode="before")
     @classmethod
     def blank_to_none(cls, v):
         """Ô để trống (chuỗi rỗng hoặc toàn khoảng trắng) coi như không lọc."""

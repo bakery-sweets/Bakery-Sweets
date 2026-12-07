@@ -361,7 +361,7 @@ File trả về bằng `file_response` ([api/files.py](../web/backend/app/api/fi
 9. **Mật khẩu lưu thế nào? Đăng nhập thế nào?** → Băm bcrypt (`get_password_hash`), đăng nhập trả JWT, mỗi request gửi `Authorization: Bearer <token>`, `get_current_user` giải mã.
 10. **Transaction ở đâu?** → Mỗi request 1 `Session` (`get_db`), service gọi `commit()` một lần ở cuối; lỗi giữa chừng không commit.
 11. **Realtime hoạt động thế nào?** → Backend gọi `POST /internal/events` của server realtime (có `INTERNAL_API_KEY`), realtime đẩy qua WebSocket tới đúng user/staff.
-12. **Tìm kiếm nâng cao ở đâu?** → Trang Quản lý đơn hàng: nút **Lọc nâng cao** (VÀ / HOẶC giữa các mục, so sánh = > < ở Tổng tiền) và ô tìm nhanh (nhiều giá trị cách nhau dấu phẩy = HOẶC). Cùng gửi lên `POST /api/admin/orders/query`, backend ghép điều kiện bằng `build_where`. Chi tiết §10.2, trả lời miệng §10.4.
+12. **Tìm kiếm nâng cao ở đâu?** → Trang Quản lý đơn hàng: nút **Lọc nâng cao** (VÀ giữa các mục, chọn nhiều trong một mục = HOẶC, Tổng tiền từ ≥ … đến ≤ …) và ô tìm nhanh (nhiều giá trị cách nhau dấu phẩy = HOẶC). Cùng gửi lên `POST /api/admin/orders/query`, backend ghép điều kiện bằng `build_where`. Chi tiết §10.2, trả lời miệng §10.4.
 
 ---
 
@@ -394,7 +394,7 @@ Quy tắc nghiệp vụ (cô hay hỏi "sao làm vậy"):
 - **Không trùng tên, không phân biệt hoa thường** (`LOWER(name) = LOWER(?)`); nếu 2 người lưu cùng lúc vượt qua bước kiểm tra thì ràng buộc `UNIQUE` của CSDL chặn, bắt `IntegrityError` → báo lỗi thân thiện.
 - **Không cho xoá danh mục còn bánh.** Vì khoá ngoại `product.category_id` là `ON DELETE SET NULL`, xoá sẽ khiến bánh mất danh mục mà không ai biết. Phải chuyển bánh sang danh mục khác trước. (Khác sản phẩm: sản phẩm dùng **xoá mềm** vì còn nằm trong hoá đơn cũ; danh mục không có trong hoá đơn nên xoá cứng được.)
 
-### 10.2. Tìm kiếm nâng cao đơn hàng — AND / OR / =, >, <, chứa...
+### 10.2. Tìm kiếm nâng cao đơn hàng — AND / OR / =, ≥, ≤, chứa
 
 API: `POST /api/admin/orders/query`. Đây cũng là API danh sách đơn có phân trang của trang Quản lý đơn hàng; các ô của khung Lọc nâng cao nằm trong trường `filters`. Body:
 
@@ -402,22 +402,21 @@ API: `POST /api/admin/orders/query`. Đây cũng là API danh sách đơn có ph
 { "tab": "all", "page": 1, "page_size": 10, "keyword": "",
   "filters": {
     "date_field": "pickup_time", "date_from": "2026-12-01", "date_to": "2026-12-31",
-    "methods": ["Momo"], "pay_status": [], "code": null, "product": null,
-    "cost_op": ">", "cost_value": "500000",
-    "mode": "any"
+    "methods": ["COD", "Momo"], "pay_status": [], "code": null, "product": null,
+    "cost_from": "500000", "cost_to": null
 } }
 ```
-→ `Ngày hẹn lấy trong tháng 12 VÀ (thanh toán Momo HOẶC Tổng tiền > 500000)`
+→ `Ngày hẹn lấy trong tháng 12 VÀ (Tiền mặt HOẶC Momo) VÀ Tổng tiền ≥ 500000`
 
 Code: [order_search_service.py](../web/backend/app/services/admin/order_search_service.py). `build_where` đổi `filters` thành điều kiện WHERE, `_quick_search` xử lý ô tìm nhanh, `AdminOrderListService.page` gộp tất cả, đếm số đơn từng tab bằng `GROUP BY status` rồi cắt trang. Schema `AdminOrderFilters` ([schemas/admin/order.py](../web/backend/app/schemas/admin/order.py)) kiểm tra dữ liệu gửi lên.
 
 > ⚠️ Khi demo: không gõ ô tìm nhanh và không chọn thời gian thì đơn **Hoàn tất / Đã hủy chỉ hiện các đơn xong trong hôm nay** (đơn đang xử lý vẫn hiện đủ). Muốn lọc trên toàn bộ lịch sử thì chọn thời gian hoặc gõ ô tìm nhanh.
 
-- **Quy tắc ghép — hàm `build_where`, 3 bước.** Đây là đoạn cô có thể bắt giải thích/viết lại:
-  1. **Thời gian luôn VÀ**: `cột ngày >= 00:00 ngày "từ"` VÀ `cột ngày < 00:00 ngày sau ngày "đến"`.
-  2. **Mỗi mục còn lại thành 1 điều kiện**: hình thức / tình trạng thanh toán → `IN (...)` (chọn nhiều = HOẶC), mã đơn → `LIKE '%mã%'`, bánh → `EXISTS`, tổng tiền → `>= VÀ <=` (trong khoảng) hoặc `= > < >= <=`.
-  3. **Nối các mục** bằng `and_(...)` (công tắc VÀ) hoặc `or_(...)` (công tắc HOẶC), rồi VÀ với thời gian: `thời gian AND (mục 1 OR mục 2 ...)`.
-- **Không bị SQL injection**: client chỉ gửi giá trị cho các ô cố định. Cột ngày chọn trong `DATE_COLUMNS`; phép so sánh, hình thức và tình trạng thanh toán là `Literal` trong schema, gửi giá trị lạ → 422. Giá trị luôn đi qua tham số của SQLAlchemy.
+- **Quy tắc ghép — hàm `build_where`.** Đây là đoạn cô có thể bắt giải thích/viết lại. Mỗi mục có giá trị thêm điều kiện vào danh sách `where`, mục để trống thì bỏ qua; `page()` gọi `.filter(*where)` nên các điều kiện **nối VÀ**:
+  - Thời gian: `cột ngày >= 00:00 ngày "từ"` và `cột ngày < 00:00 ngày sau ngày "đến"`.
+  - Hình thức / tình trạng thanh toán: `IN (...)` — chọn nhiều trong một mục là **HOẶC**.
+  - Mã đơn: `LIKE '%mã%'`; bánh: `EXISTS`; tổng tiền: `>= từ` và `<= đến`.
+- **Không bị SQL injection**: client chỉ gửi giá trị cho các ô cố định. Cột ngày chọn trong `DATE_COLUMNS`; hình thức và tình trạng thanh toán là `Literal` trong schema, gửi giá trị lạ → 422. Giá trị luôn đi qua tham số của SQLAlchemy.
 - **Kiểm tra ở schema `AdminOrderFilters`**: ô để trống = không lọc; ngày "từ" sau ngày "đến" hoặc tiền "từ" lớn hơn "đến" → lỗi; tiền không được âm.
 - **Tên bánh** nằm ở bảng con nên dùng `Order.details.any(...)` = `EXISTS (SELECT ... FROM order_detail JOIN product ...)`.
 - **Ngày**: cột là DATETIME, người dùng chọn NGÀY → "đến 05/10" được đổi thành `< 06/10 00:00` để lấy đủ giờ phút của ngày cuối.
@@ -442,17 +441,17 @@ Giao diện: nút **Lọc nâng cao** cạnh ô tìm kiếm mở một **khung r
 - Đóng khung khi đang lọc → hàng **"Đang lọc:"** với nhãn ✕ bỏ từng điều kiện; nút hiện số đơn, VD "Lọc nâng cao (12)".
 - Trạng thái đơn lọc bằng các tab có sẵn trên trang.
 
-Tách 2 file: [orderFilters.js](../web/frontend/src/admin/components/orderFilters.js) (logic thuần: `toFilterBody`, `dateRange`, `filterError`, `activeChips`) và [AdvancedOrderFilter.jsx](../web/frontend/src/admin/components/AdvancedOrderFilter.jsx) (giao diện). `toFilterBody` chỉ gửi các ô của khung lọc (các nút "Hôm nay", "Tháng này"... đổi thành từ ngày / đến ngày); việc ghép VÀ / HOẶC do backend làm.
+Tách 2 file: [orderFilters.js](../web/frontend/src/admin/components/orderFilters.js) (logic thuần: `toFilterBody`, `dateRange`, `filterError`, `activeChips`) và [AdvancedOrderFilter.jsx](../web/frontend/src/admin/components/AdvancedOrderFilter.jsx) (giao diện). `toFilterBody` chỉ gửi các ô của khung lọc (các nút "Hôm nay", "Tháng này"... đổi thành từ ngày / đến ngày); việc ghép điều kiện do backend làm.
 
-Quy tắc: **thời gian luôn VÀ; các mục còn lại nối VÀ hoặc HOẶC theo công tắc "Kết hợp các mục"; trong một mục chọn nhiều là HOẶC.** Giao diện có ghi chú ngay trong khung lọc, và dòng "Đang lọc" hiện chữ nối VÀ / HOẶC giữa các nhãn. Cô hỏi AND / OR / = thì chỉ vào `build_where`:
+Quy tắc: **các mục nối VÀ; trong một mục chọn nhiều là HOẶC.** Dòng "Đang lọc" hiện chữ VÀ giữa các nhãn, nhãn chọn nhiều ghi "Tiền mặt hoặc Momo". Cô hỏi AND / OR / = thì chỉ vào `build_where`:
 
 | Người dùng thao tác | Gửi lên (`filters`) | SQL |
 |---|---|---|
-| Thời gian + Thanh toán + Mã đơn (công tắc VÀ) | `date_from`, `date_to`, `methods`, `code`, `mode: "all"` | thời gian **AND** (`payment_method IN (...)` **AND** `order_code LIKE ...`) |
+| Thời gian + Thanh toán + Mã đơn | `date_from`, `date_to`, `methods`, `code` | thời gian **AND** `payment_method IN (...)` **AND** `order_code LIKE ...` |
 | Chọn Tiền mặt **và** Chuyển khoản | `methods: ["COD","Banking"]` | `IN ('COD','Banking')` — **OR** trong một mục |
 | Chỉ chọn "Chưa thanh toán" | `pay_status: ["Unpaid"]` | `IN ('Unpaid')`, tức `payment_status = 'Unpaid'` (**=**) |
 | Hôm nay / Tháng này / Tùy chọn | `date_from`, `date_to` | `>= 'đầu 00:00' AND < 'cuối + 1 ngày'` |
-| Công tắc HOẶC: Momo, Tổng tiền lớn hơn 500.000 | `methods: ["Momo"]`, `cost_op: ">"`, `cost_value`, `mode: "any"` | thời gian **AND** (`payment_method IN ('Momo')` **OR** `final_cost > 500000`) |
+| Tổng tiền từ 200.000 đến 500.000 | `cost_from`, `cost_to` | `final_cost >= 200000 AND final_cost <= 500000` |
 
 ### 10.3. Top N sản phẩm theo 4 quý
 
@@ -464,11 +463,11 @@ Quy tắc: **thời gian luôn VÀ; các mục còn lại nối VÀ hoặc HOẶ
   - Bảng số liệu bên dưới tô đậm cột quý đang xếp hạng (`PivotTable` tham số `highlightCol`).
 - **Đã đối chiếu**: con số khớp từng đồng với bảng "Thống kê theo sản phẩm" (gom theo quý) của báo cáo cũ — 2 cách tính độc lập (SQL `GROUP BY` và gom bằng Python) cho cùng kết quả.
 
-### 10.4. AND / OR / = / > / < trong tìm kiếm đơn hàng (trả lời miệng)
+### 10.4. AND / OR / = / ≥ / ≤ trong tìm kiếm đơn hàng (trả lời miệng)
 
-- **HOẶC (tự động, không cần bấm):**
+- **HOẶC:**
   - Ô tìm nhanh gõ nhiều giá trị cách nhau dấu phẩy: `DH001, DH005, 0903998877` → đơn có mã này **hoặc** mã kia **hoặc** SĐT kia (đối soát cuối ngày, khách gửi nhiều mã).
   - Chọn nhiều nút trong một mục: Tiền mặt + Chuyển khoản → `payment_method IN (...)`.
-- **VÀ / HOẶC giữa các mục:** công tắc "Kết hợp các mục" ở đáy khung Lọc nâng cao (thời gian luôn VÀ). VD chọn HOẶC: Momo HOẶC Tổng tiền lớn hơn 500.000.
-- **= / > / < / ≥ / ≤:** ô chọn phép so sánh ở **Tổng tiền**, hiện bằng chữ cho nhân viên: Bằng (`=`), Lớn hơn (`>`), Nhỏ hơn (`<`), Lớn hơn hoặc bằng (`>=`), Nhỏ hơn hoặc bằng (`<=`), Trong khoảng (`>= VÀ <=`). Bảng `COST_OPS` trong `orderFilters.js` nối chữ với phép gửi lên máy chủ. VD chọn "Lớn hơn" 500000 → `final_cost > 500000`.
+- **VÀ:** giữa các mục của khung Lọc nâng cao (thời gian, thanh toán, mã đơn, bánh, tổng tiền).
+- **= / ≥ / ≤:** chọn 1 nút trong một mục → `=` (VD `payment_status = 'Unpaid'`); Tổng tiền "Từ" → `final_cost >= ...`, "Đến" → `final_cost <= ...`.
 - Code: `toFilterBody` ([orderFilters.js](../web/frontend/src/admin/components/orderFilters.js)) → `build_where` + `_quick_search` ([order_search_service.py](../web/backend/app/services/admin/order_search_service.py)).

@@ -64,9 +64,9 @@ Keep these when you touch checkout, cancellation, import receipts or vouchers:
 
 ### Order search, reports and exports
 
-- **Order list.** The admin order list is a single endpoint, `POST /api/admin/orders/query` (tab, page, `keyword`, `filters`). `filters` (`AdminOrderFilters` in `schemas/admin/order.py`) holds the fields of the advanced filter panel: date range, payment methods, payment statuses, order code, product name, total cost and an AND/OR `mode`:
+- **Order list.** The admin order list is a single endpoint, `POST /api/admin/orders/query` (tab, page, `keyword`, `filters`). `filters` (`AdminOrderFilters` in `schemas/admin/order.py`) holds the fields of the advanced filter panel: date range, payment methods, payment statuses, order code, product name and a total-cost range:
   - On the frontend, `toFilterBody` in `web/frontend/src/admin/components/orderFilters.js` builds it from the filter UI; date presets are turned into `date_from` / `date_to` there.
-  - On the backend, `build_where` in `services/admin/order_search_service.py` combines it as `date range AND (section 1 [AND/OR] section 2 ...)`. A multi-select inside one section is `IN (...)`, i.e. OR.
+  - On the backend, `build_where` in `services/admin/order_search_service.py` returns a list of conditions that `page()` ANDs together. A multi-select inside one section is `IN (...)`, i.e. OR.
   - In the quick-search `keyword`, comma-separated values are combined with OR.
   - The AND/OR UI has changed several times, so change the frontend and backend together.
 - **Statistics.** These live in `services/admin/report_service.py` (reports, `top_products_by_quarter`) and `stats_service.py` (dashboard).

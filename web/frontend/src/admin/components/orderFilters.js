@@ -1,10 +1,9 @@
 // Logic bộ lọc đơn hàng (không có giao diện): giữ lựa chọn của nhân viên và đổi thành trường `filters`
 // gửi lên POST /admin/orders/query. Máy chủ (order_search_service.build_where) ghép theo quy tắc:
-//   - Thời gian luôn là phạm vi                               -> VÀ
-//   - Giữa các mục còn lại (thanh toán, mã đơn, bánh, tiền)    -> VÀ hoặc HOẶC theo công tắc "Kết hợp các mục" (mode all / any)
-//       VD: Tháng này + (Momo HOẶC Tổng tiền > 500000) -> pickup_time trong tháng AND (payment_method IN (Momo) OR final_cost > 500000)
+//   - Giữa các mục (thời gian, thanh toán, mã đơn, bánh, tiền) -> VÀ
 //   - Chọn nhiều giá trị trong một mục (Tiền mặt, Momo)        -> HOẶC (IN (...))
-//   - Tổng tiền: =, >, <, >=, <= một giá trị, hoặc "từ ... đến ..." (>= VÀ <=)
+//       VD: Tháng này + (Tiền mặt, Momo) -> pickup_time trong tháng AND payment_method IN ('COD', 'Momo')
+//   - Tổng tiền: từ ... đến ... (>= VÀ <=), được để trống một đầu
 //   (HOẶC còn có ở ô tìm nhanh: gõ nhiều mã đơn / SĐT cách nhau dấu phẩy)
 import { formatVND, PAYMENT_METHOD, PAYMENT_STATUS } from "../../utils/format";
 
@@ -17,28 +16,9 @@ export const EMPTY_FILTERS = {
   payStatus: [],            // Tình trạng thanh toán
   code: "",
   product: "",
-  costOp: "range",          // "range" = từ ... đến ... | "=", ">", "<", ">=", "<=" với một giá trị
-  costFrom: "",
-  costTo: "",
-  costValue: "",
-  mode: "all",              // Kết hợp các mục (trừ thời gian): "all" = VÀ | "any" = HOẶC
+  costFrom: "",            // Tổng tiền từ
+  costTo: "",              // Tổng tiền đến
 };
-
-export const MODES = [
-  { key: "all", label: "VÀ" },
-  { key: "any", label: "HOẶC" },
-];
-const modeWord = (f) => (f.mode === "any" ? "HOẶC" : "VÀ");
-
-// Phép so sánh tổng tiền: value là phép gửi lên máy chủ, label là chữ hiện cho nhân viên
-export const COST_OPS = [
-  { value: "range", label: "Trong khoảng" },
-  { value: "=", label: "Bằng" },
-  { value: ">", label: "Lớn hơn" },
-  { value: "<", label: "Nhỏ hơn" },
-  { value: ">=", label: "Lớn hơn hoặc bằng" },
-  { value: "<=", label: "Nhỏ hơn hoặc bằng" },
-];
 
 export const DATE_FIELDS = { pickup_time: "Hẹn lấy", order_date: "Đặt" };
 export const DATE_PRESETS = [
@@ -84,53 +64,33 @@ function dateLabel(f) {
 
 const money = (v) => formatVND(v, "đ");
 
-// Nhãn tổng tiền: "Tổng tiền từ 200.000đ đến 300.000đ" hoặc "Tổng tiền lớn hơn 500.000đ" ("" nếu chưa nhập)
+// Nhãn tổng tiền: "Tổng tiền từ 200.000đ đến 300.000đ" ("" nếu chưa nhập)
 function costLabel(f) {
-  if ((f.costOp || "range") === "range") {
-    const parts = [f.costFrom !== "" && `từ ${money(f.costFrom)}`, f.costTo !== "" && `đến ${money(f.costTo)}`].filter(Boolean);
-    return parts.length ? `Tổng tiền ${parts.join(" ")}` : "";
-  }
-  if (f.costValue === "" || f.costValue == null) return "";
-  const op = COST_OPS.find((o) => o.value === f.costOp)?.label.toLowerCase() || f.costOp;
-  return `Tổng tiền ${op} ${money(f.costValue)}`;
+  const parts = [f.costFrom !== "" && `từ ${money(f.costFrom)}`, f.costTo !== "" && `đến ${money(f.costTo)}`].filter(Boolean);
+  return parts.length ? `Tổng tiền ${parts.join(" ")}` : "";
 }
 
-// Câu mô tả bộ lọc: "Hẹn lấy: Tháng này VÀ (Momo HOẶC Tổng tiền lớn hơn 500.000đ)"
+// Câu mô tả bộ lọc: "Hẹn lấy: Tháng này VÀ Tiền mặt hoặc Momo VÀ Tổng tiền từ 500.000đ"
 export function describeFilters(f) {
-  const chips = activeChips(f);
-  const time = chips.filter((chip) => chip.key === "date").map((chip) => chip.label);
-  const others = chips.filter((chip) => chip.key !== "date").map((chip) => chip.label);
-  const rest = others.join(` ${modeWord(f)} `);
-  const grouped = f.mode === "any" && others.length > 1 && time.length ? `(${rest})` : rest;
-  return [...time, grouped].filter(Boolean).join(" VÀ ");
-}
-
-// Chữ nối đứng trước nhãn thứ i trên dòng "Đang lọc": sau nhãn thời gian luôn là VÀ, còn lại theo công tắc
-export function chipJoinWord(f, chips, i) {
-  return chips[i - 1].key === "date" ? "VÀ" : modeWord(f);
+  return activeChips(f).map((chip) => chip.label).join(" VÀ ");
 }
 
 // Lỗi nhập liệu để hiện ngay trong ô chọn ("" là hợp lệ)
 export function filterError(f) {
   const range = dateRange(f);
   if (range && range[0] && range[1] && range[0] > range[1]) return "Ngày bắt đầu phải trước ngày kết thúc";
-  if ((f.costOp || "range") === "range") {
-    if (f.costFrom !== "" && f.costTo !== "" && Number(f.costFrom) > Number(f.costTo)) return "Số tiền \"từ\" phải nhỏ hơn \"đến\"";
-    if ([f.costFrom, f.costTo].some((v) => v !== "" && Number(v) < 0)) return "Số tiền không được âm";
-  } else if (f.costValue !== "" && f.costValue != null && Number(f.costValue) < 0) {
-    return "Số tiền không được âm";
-  }
+  if (f.costFrom !== "" && f.costTo !== "" && Number(f.costFrom) > Number(f.costTo)) return "Số tiền \"từ\" phải nhỏ hơn \"đến\"";
+  if ([f.costFrom, f.costTo].some((v) => v !== "" && Number(v) < 0)) return "Số tiền không được âm";
   return "";
 }
 
 // Ô số tiền: để trống thì gửi null (không lọc)
 const amount = (v) => (v === "" || v == null ? null : String(v));
 
-// Trường `filters` gửi lên máy chủ: chỉ là các ô của khung lọc, máy chủ tự ghép VÀ / HOẶC.
+// Trường `filters` gửi lên máy chủ: chỉ là các ô của khung lọc, máy chủ tự ghép điều kiện.
 // Riêng thời gian: các nút "Hôm nay", "7 ngày qua"... đổi thành từ ngày / đến ngày theo giờ máy nhân viên.
 export function toFilterBody(f) {
   const range = dateRange(f);
-  const costOp = f.costOp || "range";
   return {
     date_field: f.dateField,
     date_from: range?.[0] || null,
@@ -139,11 +99,8 @@ export function toFilterBody(f) {
     pay_status: f.payStatus,
     code: f.code.trim().replace(/^#/, "") || null,
     product: f.product.trim() || null,
-    cost_op: costOp,
-    cost_from: costOp === "range" ? amount(f.costFrom) : null,
-    cost_to: costOp === "range" ? amount(f.costTo) : null,
-    cost_value: costOp === "range" ? null : amount(f.costValue),
-    mode: f.mode,
+    cost_from: amount(f.costFrom),
+    cost_to: amount(f.costTo),
   };
 }
 
@@ -161,6 +118,6 @@ export function activeChips(f) {
   if (code) chips.push({ key: "code", label: `Mã đơn: ${code}`, clear: { code: "" } });
   if (f.product.trim()) chips.push({ key: "product", label: `Có bánh: ${f.product.trim()}`, clear: { product: "" } });
   const cost = costLabel(f);
-  if (cost) chips.push({ key: "cost", label: cost, clear: { costFrom: "", costTo: "", costValue: "" } });
+  if (cost) chips.push({ key: "cost", label: cost, clear: { costFrom: "", costTo: "" } });
   return chips;
 }

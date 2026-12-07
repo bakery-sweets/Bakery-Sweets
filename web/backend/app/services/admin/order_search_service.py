@@ -2,12 +2,10 @@
 Lọc nâng cao đơn hàng (khung "Lọc nâng cao" ở trang Quản lý đơn hàng) và danh sách đơn phân trang.
 
 Quy tắc ghép điều kiện:
-    thời gian VÀ (mục 1 [VÀ / HOẶC] mục 2 [VÀ / HOẶC] ...)
-- Thời gian (ngày hẹn lấy / ngày đặt) luôn nối VÀ.
+- Giữa các mục (thời gian, thanh toán, mã đơn, bánh, tổng tiền) nối VÀ.
 - Chọn nhiều giá trị trong một mục (VD: Tiền mặt, Momo) là HOẶC: payment_method IN ('COD', 'Momo').
-- Giữa các mục còn lại (thanh toán, mã đơn, bánh, tổng tiền) nối VÀ hoặc HOẶC theo công tắc `mode`.
-VD: Tháng này + (Momo HOẶC Tổng tiền > 500000)
-    -> pickup_time trong tháng AND (payment_method IN ('Momo') OR final_cost > 500000)
+VD: Tháng này + (Tiền mặt, Momo) + Tổng tiền từ 500000
+    -> pickup_time trong tháng AND payment_method IN ('COD', 'Momo') AND final_cost >= 500000
 """
 # math.ceil: làm tròn lên khi tính số trang
 import math
@@ -17,8 +15,8 @@ import re
 from datetime import datetime, time, timedelta
 # Khai báo kiểu
 from typing import Tuple
-# Các hàm ghép điều kiện SQL: AND, CASE, hàm SQL, OR
-from sqlalchemy import and_, case, func, or_
+# Các hàm SQL: CASE, hàm SQL (COUNT...), OR
+from sqlalchemy import case, func, or_
 # Phiên CSDL
 from sqlalchemy.orm import Session
 # Model đơn, CTHĐ và danh sách trạng thái đơn
@@ -39,41 +37,16 @@ from app.services.client.order_service import VN_TZ
 # Cột ngày được phép lọc: client chỉ chọn được 1 trong 2 cột này, không gửi tên cột tùy ý
 DATE_COLUMNS = {"pickup_time": Order.pickup_time, "order_date": Order.order_date}
 
-def _compare(column, op: str, value):
-    """Biểu thức so sánh cột với giá trị theo phép `=`, `>`, `<`, `>=`, `<=`."""
-    # Tra bảng: phép -> biểu thức SQL tương ứng
-    return {
-        "=": column == value,
-        ">": column > value, ">=": column >= value,
-        "<": column < value, "<=": column <= value,
-    }[op]
-
 def _contains(column, text: str):
     """Cột chứa chuỗi `text`: LIKE '%text%' (đã thoát % và _ người dùng gõ)."""
     return column.like(f"%{escape_like(text)}%", escape="\\")
 
-def _cost_expr(f: AdminOrderFilters):
-    """Điều kiện tổng tiền: "từ ... đến ..." hoặc so với một giá trị; không nhập gì thì None."""
-    # Kiểu "Trong khoảng": từ cost_from đến cost_to, được để trống một đầu
-    if f.cost_op == "range":
-        parts = []
-        if f.cost_from is not None:
-            parts.append(Order.final_cost >= f.cost_from)
-        if f.cost_to is not None:
-            parts.append(Order.final_cost <= f.cost_to)
-        # Hai đầu của khoảng cùng thuộc một mục nên luôn nối VÀ
-        return and_(*parts) if parts else None
-    # Các phép còn lại: so tổng tiền với một giá trị
-    if f.cost_value is None:
-        return None
-    return _compare(Order.final_cost, f.cost_op, f.cost_value)
-
 def build_where(f: AdminOrderFilters) -> list:
-    """Đổi các ô lọc nâng cao thành danh sách điều kiện WHERE (các phần tử nối VÀ với nhau)."""
+    """Đổi các ô lọc nâng cao thành danh sách điều kiện WHERE; các phần tử nối VÀ với nhau."""
+    # Mỗi mục có giá trị thêm 1 (hoặc 2) điều kiện vào danh sách; mục để trống thì bỏ qua
     where = []
 
-    # ===== 1. Thời gian: luôn VÀ =====
-    # Cột ngày đang chọn: ngày hẹn lấy hoặc ngày đặt
+    # Thời gian: cột ngày đang chọn (ngày hẹn lấy hoặc ngày đặt)
     column = DATE_COLUMNS[f.date_field]
     # Từ ngày: từ 00:00 của ngày đó
     if f.date_from:
@@ -82,28 +55,25 @@ def build_where(f: AdminOrderFilters) -> list:
     if f.date_to:
         where.append(column < datetime.combine(f.date_to + timedelta(days=1), time.min))
 
-    # ===== 2. Mỗi mục còn lại thành 1 điều kiện =====
-    sections = []
     # Chọn nhiều hình thức thanh toán = HOẶC: payment_method IN (...)
     if f.methods:
-        sections.append(Order.payment_method.in_(f.methods))
+        where.append(Order.payment_method.in_(f.methods))
     # Chọn nhiều tình trạng thanh toán = HOẶC: payment_status IN (...)
     if f.pay_status:
-        sections.append(Order.payment_status.in_(f.pay_status))
+        where.append(Order.payment_status.in_(f.pay_status))
     # Mã đơn chứa chuỗi đã nhập
     if f.code:
-        sections.append(_contains(Order.order_code, f.code))
+        where.append(_contains(Order.order_code, f.code))
     # Đơn có ít nhất một bánh tên chứa chuỗi đã nhập: EXISTS (SELECT ... FROM order_detail JOIN product ...)
     if f.product:
-        sections.append(Order.details.any(OrderDetail.product.has(_contains(Product.product_name, f.product))))
-    # Tổng tiền
-    cost = _cost_expr(f)
-    if cost is not None:
-        sections.append(cost)
+        where.append(Order.details.any(OrderDetail.product.has(_contains(Product.product_name, f.product))))
+    # Tổng tiền từ ... đến ...
+    if f.cost_from is not None:
+        where.append(Order.final_cost >= f.cost_from)
+    if f.cost_to is not None:
+        where.append(Order.final_cost <= f.cost_to)
 
-    # ===== 3. Giữa các mục: VÀ hoặc HOẶC theo công tắc =====
-    if sections:
-        where.append(and_(*sections) if f.mode == "all" else or_(*sections))
+    # page() gọi .filter(*where): SQLAlchemy nối các điều kiện bằng AND
     return where
 
 # ===================== Danh sách đơn phân trang (màn hình Quản lý đơn hàng) =====================
