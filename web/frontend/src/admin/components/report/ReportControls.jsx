@@ -108,19 +108,6 @@ export function KpiTile({ label, value, note, icon, tone }) {
   );
 }
 
-// Nút "Xem bảng số liệu": bảng ẩn mặc định, bấm mới hiện (giống phần Top 3 sản phẩm)
-export function DataTableToggle({ open, onToggle, children }) {
-  return (
-    <>
-      <button type="button" className="report-more-btn" aria-expanded={open} onClick={onToggle}>
-        <ion-icon name="list-outline"></ion-icon>
-        {open ? "Ẩn bảng số liệu" : "Xem bảng số liệu"}
-        <ion-icon name={open ? "chevron-up-outline" : "chevron-down-outline"}></ion-icon>
-      </button>
-      {open && <div className="report-time-table">{children}</div>}
-    </>
-  );
-}
 
 export function EmptyRow({ colSpan, loading }) {
   return (

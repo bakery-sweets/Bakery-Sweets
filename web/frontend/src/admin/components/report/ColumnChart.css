@@ -5,14 +5,8 @@
   padding: 6px 2px 0;
 }
 
-.trend-col.is-clickable,
-.product-chart-row.is-clickable {
+.trend-col.is-clickable {
   cursor: pointer;
-}
-
-.product-chart-row.is-selected {
-  background: #fff5f8;
-  box-shadow: inset 3px 0 0 #de5d7c;
 }
 
 .trend-col.is-selected .trend-bars {

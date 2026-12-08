@@ -10,7 +10,6 @@ import { DateRangeFilter, GroupTabs, KpiTile, RangePresets, Section, YearFilter 
 import { EMPTY_REPORT, detailError, filterError, toParams, usesYear } from "../components/report/reportFilters";
 import { TIME_GROUPS, count, dmy, groupLabel, groupTitle, money, quarterRange } from "../components/report/reportFormat";
 import { periodDrilldown, pivotDrilldown, productDrilldown } from "../components/report/reportDrilldowns";
-import OverviewProducts from "../components/report/OverviewProducts";
 import TimeStats from "../components/report/TimeStats";
 import TopProductsByQuarter from "../components/report/TopProductsByQuarter";
 import PivotStats from "../components/report/PivotStats";
@@ -151,7 +150,6 @@ export default function Statistical() {
 
   // Mở khung chi tiết bên cạnh mục `source` cho từng loại dòng thống kê
   const open = (source, selectedKey, config) => setDrill({ ...config, source, selectedKey });
-  const openProduct = (p) => open("overview", String(p.product_id), productDrilldown(p, filter.from_date, filter.to_date));
   const openPeriod = (row) => open("time", row.label, periodDrilldown(row, filter.group_by));
   const openQuarterProduct = (r, year, quarter) => {
     const [from, to] = quarterRange(year, quarter);
@@ -202,7 +200,6 @@ export default function Statistical() {
           title="Tổng Quan"
           subtitle={`Các hóa đơn (đơn hoàn tất) ${rangeText}`}
           actions={<RangePresets from={filter.from_date} to={filter.to_date} onChange={(from_date, to_date) => updateFilter({ from_date, to_date })} />}
-          detail={detailOf("overview")}
         >
           <DateRangeFilter from={filter.from_date} to={filter.to_date} onChange={(from_date, to_date) => updateFilter({ from_date, to_date })} />
           <div className="report-kpi-grid">
@@ -210,13 +207,12 @@ export default function Statistical() {
               <KpiTile key={k.label} {...k} />
             ))}
           </div>
-          <OverviewProducts sales={report.product_sales} loading={loading} onSelect={openProduct} selectedKey={selectedOf("overview")} />
         </Section>
 
-        {/* b) Top 3 sản phẩm và thu - chi theo ngày / tháng / quý / năm */}
+        {/* b) Thu - chi - lợi nhuận theo ngày / tháng / quý / năm */}
         <Section
-          title={`Top 3 Sản Phẩm Bán Chạy Theo ${groupTitle(filter.group_by)}`}
-          subtitle={`Mỗi ${groupLabel(filter.group_by)} là 3 bánh có tiền bán cao nhất (đơn giá × số lượng); bảng số liệu có thêm tổng thu – chi, ${timeScopeText}`}
+          title={`Thu – Chi – Lợi Nhuận Theo ${groupTitle(filter.group_by)}`}
+          subtitle={`Tổng tiền hóa đơn hoàn tất (thu), tiền phiếu nhập hoàn tất (chi) và lợi nhuận của từng ${groupLabel(filter.group_by)}, ${timeScopeText}`}
           actions={<GroupTabs items={TIME_GROUPS} value={filter.group_by} onChange={(key) => updateFilter({ group_by: key })} />}
           detail={detailOf("time")}
         >

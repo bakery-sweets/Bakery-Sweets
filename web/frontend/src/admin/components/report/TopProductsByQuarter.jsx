@@ -20,7 +20,7 @@ const RANK_PERIODS = [{ key: 0, label: "Cả năm" }, ...QUARTERS.map((q) => ({ 
 // selectedKey: mã sản phẩm đang mở chi tiết; detail: khung chi tiết hiện bên cạnh
 export default function TopProductsByQuarter({ years, onSelect, selectedKey, detail }) {
   const [year, setYear] = useState(years[0]);
-  const [limit, setLimit] = useState(10);
+  const [limit, setLimit] = useState(5);
   const [quarter, setQuarter] = useState(0);
   const [data, setData] = useState(null);
   // Đang tải khi dữ liệu hiện có chưa phải của năm / quý / top đang chọn

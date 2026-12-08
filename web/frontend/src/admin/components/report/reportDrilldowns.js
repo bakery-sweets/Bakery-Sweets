@@ -7,7 +7,7 @@ import { CHART_COLORS, count, dmy, groupLabel, money, percent, shortPeriod } fro
 
 const rangeText = (from, to) => (from === to ? `ngày ${dmy(from)}` : `từ ${dmy(from)} đến ${dmy(to)}`);
 
-// Một kỳ của biểu đồ Top 3 sản phẩm theo ngày / tháng / quý / năm
+// Một kỳ của bảng thu - chi theo ngày / tháng / quý / năm (khung chi tiết vẫn có top bánh bán chạy của kỳ đó)
 export function periodDrilldown(row, group) {
   const profit = Number(row.profit);
   return {

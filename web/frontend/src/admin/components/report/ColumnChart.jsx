@@ -1,4 +1,4 @@
-// Biểu đồ cột dùng chung của trang Báo cáo doanh thu (cùng kiểu với biểu đồ Top 3 sản phẩm theo kỳ).
+// Biểu đồ cột dùng chung của trang Báo cáo doanh thu (thu – chi theo kỳ, top N theo kỳ, khung chi tiết).
 //   items  : [{ key, label, short, values: [số theo từng series] }] — mỗi item là một nhóm cột trên trục ngang
 //   series : [{ key, label, color }]                                 — mỗi series là một màu cột, liệt kê ở chú thích
 //   onSelect(item)            : bấm (hoặc Enter) vào cả nhóm cột để mở chi tiết

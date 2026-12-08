@@ -139,164 +139,13 @@
   color: #8c9ba5;
 }
 
-/* ===== Biểu đồ doanh thu theo sản phẩm ===== */
-.product-chart {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.product-chart-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 24px minmax(120px, 220px) 1fr auto;
-  align-items: center;
-  gap: 12px;
-  padding: 7px 8px;
-  border-radius: 8px;
-  outline: none;
-}
-
-.product-chart-row:hover,
-.product-chart-row:focus-visible {
-  background: #fff5f8;
-}
-
-.product-chart-rank {
-  font-size: 12px;
-  font-weight: 700;
-  color: #94a3b8;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.product-chart-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.product-chart-name b {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: #1e293b;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.product-chart-name small {
-  font-size: 11.5px;
-  color: #94a3b8;
-}
-
-.product-chart-track {
-  height: 14px;
-  min-width: 60px;
-}
-
-.product-chart-bar {
-  display: block;
-  height: 100%;
-  background: #de5d7c;
-  border-radius: 0 4px 4px 0;
-  transition: width 0.3s ease;
-}
-
-.product-chart-row:hover .product-chart-bar,
-.product-chart-row:focus-visible .product-chart-bar {
-  background: #c94467;
-}
-
-.product-chart-value {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  min-width: 110px;
-  font-size: 13.5px;
-  font-weight: 700;
-  color: #1e293b;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.product-chart-value small {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #94a3b8;
-}
-
-.product-chart-tip {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% - 4px);
-  z-index: 5;
-  display: none;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: #1e293b;
-  color: #f1f5f9;
-  font-size: 12px;
-  white-space: nowrap;
-  pointer-events: none;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.2);
-}
-
-.product-chart-tip b {
-  font-size: 12.5px;
-  color: #ffffff;
-}
-
-.product-chart-row:hover .product-chart-tip,
-.product-chart-row:focus-visible .product-chart-tip {
-  display: flex;
-}
-
-.report-more-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  padding: 6px 4px;
-  border: none;
-  background: none;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  color: #de5d7c;
-  cursor: pointer;
-}
-
-.report-more-btn:hover {
-  text-decoration: underline;
-}
-
+/* Khung trống của biểu đồ cột khi chưa có dữ liệu */
 .product-chart-empty {
   padding: 32px 0;
   text-align: center;
   color: #8c9ba5;
 }
 
-@media (max-width: 640px) {
-  .product-chart-row {
-    grid-template-columns: 20px 1fr auto;
-    row-gap: 6px;
-  }
-
-  .product-chart-track {
-    grid-column: 2 / -1;
-    grid-row: 2;
-  }
-
-  .product-chart-value {
-    min-width: 0;
-  }
-}
 
 /* ===== Thanh nút bật / tắt bảng chi tiết ===== */
 .report-detail-bar {
@@ -405,39 +254,6 @@
   color: #64748b;
 }
 
-/* ===== Sản phẩm bán chạy (trong thẻ Tổng quan) ===== */
-.top-products {
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid #f1f5f9;
-}
-
-.top-products-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.top-products-head h4 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 800;
-  color: #1e293b;
-}
-
-.top-products-head span {
-  font-size: 12.5px;
-  color: #8c9ba5;
-}
-
-.top-products-head b {
-  color: #1e293b;
-  font-variant-numeric: tabular-nums;
-}
-
 /* ===== Biểu đồ xu hướng thu - chi ===== */
 .trend-chart {
   --trend-h: 240px;
@@ -466,13 +282,6 @@
   margin: 4px 0;
   border: none;
   border-top: 1px solid rgba(241, 245, 249, 0.2);
-}
-
-.trend-top-cell {
-  font-size: 12px;
-  color: #475569;
-  white-space: normal;
-  min-width: 220px;
 }
 
 .trend-body {
@@ -601,10 +410,6 @@
 .trend-col:hover .trend-tip,
 .trend-col:focus-visible .trend-tip {
   display: flex;
-}
-
-.report-time-table {
-  margin-top: 12px;
 }
 
 /* ===== Top sản phẩm theo năm / quý: bộ lọc năm + kỳ xếp hạng ===== */
@@ -788,4 +593,17 @@
   .report-split.has-detail {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Bảng thu – chi: số hóa đơn / phiếu nhập in nhỏ dưới số tiền */
+.report-table .time-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #8c9ba5;
+}
+
+.report-table tfoot .time-sub {
+  font-weight: 600;
 }
