@@ -47,6 +47,47 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Sọc xen kẽ: dòng chẵn nền xám nhạt + kẻ dòng rõ hơn để mắt không lạc hàng khi dò số theo hàng ngang.
+   Màu hồng để dành cho cột quý đang xếp hạng, dòng đang rê chuột và dòng đang mở chi tiết.
+   Dùng ">" để không tô lan vào bảng món lồng bên trong hóa đơn đang mở (.drill-items). */
+.report-table > tbody > tr > td {
+  border-bottom: 1px solid #edf0f4;
+}
+
+/* Bỏ sọc mặc định của .admin-table-clean ở bảng hóa đơn (nó đếm cả dòng món mở rộng) */
+.report-table.drill-table > tbody > tr:nth-child(n) > td {
+  background: transparent;
+}
+
+.report-table.drill-table > tbody > tr.drill-items-row > td {
+  background: #fffafc;
+}
+
+.report-table:not(.drill-table) > tbody > tr:nth-child(even) > td,
+/* Bảng hóa đơn: dòng món mở rộng chen giữa không được tính, để sọc của các hóa đơn sau không bị đảo */
+.drill-table > tbody > tr:nth-child(even of :not(.drill-items-row)) > td {
+  background: #f4f6f9;
+}
+
+.report-table > tbody > tr:nth-child(even) > td.is-highlight {
+  background: #f9e7ee;
+}
+
+.report-table > tbody > tr.is-clickable:hover > td,
+.report-table > tbody > tr.is-clickable:focus-visible > td {
+  background: #fff0f5;
+}
+
+.report-table > tbody > tr.is-selected > td,
+.report-table > tbody > tr.is-selected:nth-child(even) > td,
+.drill-table > tbody > tr.is-open:nth-child(n) > td {
+  background: #fde4ec;
+}
+
+.report-table > tbody > tr.is-selected > td:first-child {
+  box-shadow: inset 3px 0 0 #de5d7c;
+}
+
 .report-filter-row {
   display: flex;
   margin-bottom: 16px;
@@ -566,7 +607,7 @@
   margin-top: 12px;
 }
 
-/* ===== Top sản phẩm theo năm / quý: thanh ngang xếp hạng ===== */
+/* ===== Top sản phẩm theo năm / quý: bộ lọc năm + kỳ xếp hạng ===== */
 .rank-filters {
   display: flex;
   align-items: flex-end;
@@ -592,198 +633,159 @@
   color: #64748b;
 }
 
-.rank-chart {
-  --rank-bar: #de5d7c;
-  --rank-soft: #f2b3c3;
-  margin-bottom: 20px;
-  padding: 6px 8px 8px;
-  border: 1px solid #f1f5f9;
-  border-radius: 12px;
-  transition: opacity 0.2s;
+/* ===== Bảng bên trái + biểu đồ "Top N theo kỳ" bên phải (top sản phẩm theo quý, nhân viên, khách hàng, sản phẩm) =====
+   Hai cột khi đủ rộng; hẹp (hoặc đang mở khung chi tiết bên cạnh) thì biểu đồ xuống dưới bảng */
+.stat-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+  gap: 24px;
+  align-items: start;
+  container-type: inline-size;
 }
 
-.rank-chart.is-loading {
-  opacity: 0.5;
+.stat-split-table {
+  min-width: 0;
 }
 
-.rank-rows {
+/* Bảng cạnh biểu đồ: hiện hết các dòng đang chọn (đã giới hạn bằng "Xem thêm"), chỉ cuộn ngang khi nhiều kỳ */
+.report-table-scroll.is-compact {
+  max-height: none;
+}
+
+.report-table-compact td,
+.report-table-compact th {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.report-table-compact .pivot-name {
+  min-width: 170px;
+  max-width: 240px;
+}
+
+.report-table-compact .pivot-name b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.report-table-compact .pivot-name small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #8c9ba5;
+  white-space: nowrap;
+}
+
+.stat-split-note,
+.stat-split-more span {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #8c9ba5;
+}
+
+.stat-split-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.stat-split-more > div {
+  display: flex;
+  gap: 8px;
+}
+
+.period-top {
+  min-width: 0;
+  padding-left: 24px;
+  border-left: 1px solid #eef1f4;
+}
+
+.period-top-head h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.period-top-head p {
+  margin: 3px 0 10px;
+  font-size: 12px;
+  color: #8c9ba5;
+}
+
+/* Chú thích tên theo từng kỳ: mỗi kỳ một cột, màu ô vuông là thứ hạng trong kỳ */
+.period-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #eef1f4;
+}
+
+.period-legend-group b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.period-legend-group ol {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-/* Cột: hạng | tên bánh | thanh | số tiền | 4 quý */
-.rank-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 28px minmax(150px, 220px) 1fr 118px 96px;
-  align-items: center;
-  gap: 14px;
-  padding: 7px 8px;
-  border-radius: 10px;
-  outline: none;
-}
-
-.rank-rows .rank-row + .rank-row {
-  border-top: 1px dashed #f1f5f9;
-}
-
-.rank-rows .rank-row:hover,
-.rank-rows .rank-row:focus-visible {
-  background: #fdf2f5;
-}
-
-.rank-head {
-  padding-top: 6px;
-  padding-bottom: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #94a3b8;
-}
-
-.rank-head > span:nth-child(3) {
-  grid-column: 3 / 5;
-}
-
-.rank-no {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: #f1f5f9;
-  color: #64748b;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.rank-no.is-top {
-  background: #fde8ee;
-  color: #c2416a;
-}
-
-.rank-name {
+.period-legend-group li {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.rank-name b {
-  font-size: 13px;
-  font-weight: 700;
-  color: #1e293b;
-  white-space: nowrap;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 0;
+  font-size: 12px;
+  color: #475569;
   overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.rank-name small {
-  font-size: 11.5px;
+.period-legend-group li .trend-swatch {
+  flex: none;
+}
+
+.period-legend-empty {
+  font-size: 12px;
   color: #94a3b8;
 }
 
-/* Thanh cao 16px, gốc ở bên trái, chỉ đầu dữ liệu bo 4px; nền rãnh rất nhạt để thấy được mốc 100% */
-.rank-track {
-  height: 16px;
-  border-radius: 0 4px 4px 0;
-  background: #f8fafc;
+/* Hai cột cần 460 × 2 + 24 = 944px; hẹp hơn thì biểu đồ nằm dưới bảng, bỏ đường kẻ dọc */
+@container (max-width: 943px) {
+  .period-top {
+    padding-left: 0;
+    border-left: none;
+  }
 }
 
-.rank-bar {
-  display: block;
-  height: 100%;
-  min-width: 3px;
-  border-radius: 0 4px 4px 0;
-  background: var(--rank-bar);
-  transition: width 0.35s ease;
-}
-
-.rank-value {
-  font-size: 13px;
-  font-weight: 700;
-  color: #1e293b;
-  text-align: right;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-/* 4 cột nhỏ Q1..Q4 của từng bánh (tỉ lệ theo quý cao nhất của chính bánh đó) */
-.rank-quarters {
+/* Mục thống kê chia đôi khi đang xem chi tiết: nội dung bên trái, khung chi tiết (main - subform) bên phải */
+.report-split {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  align-items: end;
-  gap: 4px;
-  height: 26px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
 }
 
-.rank-quarters i {
-  display: block;
-  min-height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: var(--rank-soft);
+.report-split.has-detail {
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 0.9fr);
 }
 
-.rank-quarters i.is-on {
-  background: var(--rank-bar);
-}
-
-.rank-head .rank-quarters {
-  height: auto;
-}
-
-.rank-head .rank-quarters i {
-  min-height: 0;
-  background: none;
-  font-style: normal;
-  font-size: 10px;
-  text-align: center;
-  letter-spacing: 0;
-}
-
-.rank-head .rank-quarters i.is-on {
-  color: #de5d7c;
-}
-
-.rank-tip {
-  top: calc(100% - 2px);
-  left: 270px;
-}
-
-.rank-tip.is-up {
-  top: auto;
-  bottom: calc(100% - 2px);
-}
-
-.rank-tip span.is-on {
-  font-weight: 800;
-  color: #ffffff;
-}
-
-.rank-row:hover .rank-tip,
-.rank-row:focus-visible .rank-tip {
-  display: flex;
-}
-
-@media (max-width: 760px) {
-  .rank-row {
-    grid-template-columns: 24px minmax(0, 1fr) 96px;
-    gap: 10px;
-  }
-
-  .rank-track {
-    grid-column: 2 / 4;
-    grid-row: 2;
-  }
-
-  .rank-quarters,
-  .rank-head > span:nth-child(3) {
-    display: none;
-  }
-
-  .rank-tip {
-    left: 34px;
+@media (max-width: 1180px) {
+  .report-split.has-detail {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

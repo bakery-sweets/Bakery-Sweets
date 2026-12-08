@@ -1,86 +1,100 @@
-// Mục thống kê theo nhân viên / khách hàng / sản phẩm: biểu đồ cột top N + bảng thống kê chéo (ẩn sau nút).
-// Bấm một cột hoặc một dòng của bảng để mở cửa sổ chi tiết của nhân viên / khách hàng / sản phẩm đó.
+// Mục thống kê theo nhân viên / khách hàng / sản phẩm: bảng thống kê chéo bên trái (mỗi cột một kỳ)
+// + biểu đồ "Top N theo kỳ" bên phải (mỗi kỳ có top N riêng). Đổi ngày / tháng / quý / năm thì cả hai vẽ lại.
+// Bấm một dòng của bảng hoặc một cột của biểu đồ để mở chi tiết ở khung bên cạnh.
 import { useState } from "react";
-import ColumnChart from "./ColumnChart";
+import PeriodTopChart from "./PeriodTopChart";
 import PivotTable from "./PivotTable";
-import { DataTableToggle, GroupTabs, Section } from "./ReportControls";
-import { CHART_COLORS, count, money, percent } from "./reportFormat";
+import { GroupTabs, Section } from "./ReportControls";
+import { count, groupLabel, shortPeriod } from "./reportFormat";
 
-const TOP_LIMITS = [10, 20];
+const TOP_LIMITS = [3, 5];
+// Bảng hiện 10 dòng đầu, mỗi lần "Xem thêm" thêm 10 dòng
+const TABLE_STEP = 10;
 
-// Nhãn và chú thích riêng của từng loại bảng
+// Nhãn riêng của từng loại bảng
 const PIVOT_LABELS = {
-  staff: {
-    nameLabel: "Nhân viên",
-    subLabel: "SĐT",
-    countLabel: "Số hóa đơn",
-    amountLabel: "Tổng tiền hóa đơn",
-    note: "Nhân viên lập hóa đơn là người chuyển đơn sang trạng thái Hoàn tất.",
-  },
-  customer: {
-    nameLabel: "Khách hàng",
-    subLabel: "SĐT",
-    countLabel: "Số hóa đơn",
-    amountLabel: "Tổng tiền hóa đơn",
-    note: "\"Khách vãng lai\" là hồ sơ dùng chung cho khách mua tại quầy không để lại số điện thoại.",
-  },
-  product: {
-    nameLabel: "Sản phẩm",
-    subLabel: "Danh mục",
-    countLabel: "SL bán",
-    amountLabel: "Tiền bánh",
-    note: "Tiền bánh = đơn giá × số lượng trên hóa đơn (trước giảm giá voucher).",
-  },
+  staff: { nameLabel: "Nhân viên", subLabel: "SĐT", countLabel: "Số hóa đơn", amountLabel: "tổng tiền hóa đơn" },
+  customer: { nameLabel: "Khách hàng", subLabel: "SĐT", countLabel: "Số hóa đơn", amountLabel: "tổng tiền hóa đơn" },
+  product: { nameLabel: "Sản phẩm", subLabel: "Danh mục", countLabel: "SL bán", amountLabel: "tiền bánh" },
 };
 
-function PivotTip({ row, data, labels }) {
-  const values = row.values.map(Number);
-  const best = values.reduce((bi, v, i) => (v > values[bi] ? i : bi), 0);
-  return (
-    <>
-      <b>{row.name}</b>
-      <span>{labels.subLabel}: {row.sub || "—"}</span>
-      <span>{labels.amountLabel}: {money(row.total)}</span>
-      <span>{labels.countLabel}: {count(row.count)}</span>
-      <span>Tỷ trọng: {percent(Number(row.total), Number(data.total))}</span>
-      {values[best] > 0 && <span>Cao nhất: {data.columns[best]} ({money(values[best])})</span>}
-    </>
-  );
+// Top `limit` dòng có giá trị cao nhất của từng kỳ (cột) trong bảng thống kê chéo
+function topByPeriod(data, group, limit) {
+  return data.columns.map((c, ci) => ({
+    key: c,
+    label: c,
+    short: shortPeriod(group, c),
+    top: data.rows
+      .map((r) => ({ key: r.key, name: r.name, value: Number(r.values[ci] || 0), row: r }))
+      .filter((e) => e.value > 0)
+      .sort((a, b) => b.value - a.value)
+      .slice(0, limit),
+  }));
 }
 
-// kind: staff | customer | product; data: PivotTableOut của báo cáo; onSelect(row): mở chi tiết
-export default function PivotStats({ kind, title, subtitle, data, loading, onSelect }) {
+// kind: staff | customer | product; data: PivotTableOut của báo cáo (dòng đã xếp giảm dần theo tổng); group: cách gom cột;
+// onSelect(row): mở chi tiết; selectedKey: dòng đang mở; detail: khung chi tiết hiện bên cạnh
+export default function PivotStats({ kind, title, subtitle, data, group, loading, onSelect, selectedKey, detail }) {
   const labels = PIVOT_LABELS[kind];
-  const [limit, setLimit] = useState(TOP_LIMITS[0]);
-  const [showTable, setShowTable] = useState(false);
-  const shown = data.rows.slice(0, limit);
-  const items = shown.map((r) => ({ key: r.key, label: r.name, short: r.name, values: [Number(r.total)], row: r }));
-  const hasMore = data.rows.length > TOP_LIMITS[0];
+  const name = labels.nameLabel.toLowerCase();
+  const unit = groupLabel(group);
+  const [limit, setLimit] = useState(TOP_LIMITS[1]);
+  const [shown, setShown] = useState(TABLE_STEP);
+
+  const total = data.rows.length;
+  const visible = Math.min(shown, total);
 
   return (
     <Section
       title={title}
       subtitle={subtitle}
-      actions={hasMore && <GroupTabs items={TOP_LIMITS.map((n) => ({ key: n, label: `Top ${n}` }))} value={limit} onChange={setLimit} />}
+      detail={detail}
+      actions={<GroupTabs items={TOP_LIMITS.map((n) => ({ key: n, label: `Biểu đồ top ${n}` }))} value={limit} onChange={setLimit} />}
     >
-      <ColumnChart
-        items={items}
-        series={[{ key: "total", label: `${labels.amountLabel} của mỗi ${labels.nameLabel.toLowerCase()}`, color: CHART_COLORS.pink }]}
-        loading={loading}
-        emptyText="Chưa có hóa đơn trong khoảng thời gian này."
-        renderTip={(item) => <PivotTip row={item.row} data={data} labels={labels} />}
-        onSelect={(item) => onSelect(item.row)}
-        colWidth={84}
-        wideLabels
-        notes={[
-          `Mỗi cột là một ${labels.nameLabel.toLowerCase()}, xếp giảm dần theo ${labels.amountLabel.toLowerCase()}` +
-            (hasMore ? ` (đang hiện ${shown.length}/${data.rows.length}, xem đủ trong bảng số liệu).` : "."),
-          labels.note,
-        ]}
-      />
-      <DataTableToggle open={showTable} onToggle={() => setShowTable((v) => !v)}>
-        <PivotTable data={data} nameLabel={labels.nameLabel} subLabel={labels.subLabel} countLabel={labels.countLabel} loading={loading} onSelect={onSelect} />
-      </DataTableToggle>
+      <div className="stat-split">
+        <div className="stat-split-table">
+          <PivotTable
+            data={{ ...data, rows: data.rows.slice(0, visible) }}
+            nameLabel={labels.nameLabel}
+            subLabel={labels.subLabel}
+            countLabel={labels.countLabel}
+            loading={loading}
+            selectedKey={selectedKey}
+            onSelect={onSelect}
+            compact
+            shortColumns={data.columns.map((c) => shortPeriod(group, c))}
+          />
+          {total > 0 && (
+            <div className="stat-split-more">
+              <span>
+                Đang hiển thị {count(visible)} / {count(total)} {name} dẫn đầu theo {labels.amountLabel}. Dòng tổng cộng tính tất cả.
+              </span>
+              <div>
+                {visible < total && (
+                  <button type="button" className="btn-pill-outline" onClick={() => setShown(visible + TABLE_STEP)}>
+                    Xem thêm · Top {Math.min(visible + TABLE_STEP, total)}
+                  </button>
+                )}
+                {visible > TABLE_STEP && (
+                  <button type="button" className="btn-pill-outline" onClick={() => setShown(TABLE_STEP)}>
+                    Thu gọn
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+        <PeriodTopChart
+          title={`Top ${limit} ${name} theo ${unit}`}
+          subtitle={`Xếp theo ${labels.amountLabel} trong từng ${unit} · đơn vị VND`}
+          periods={topByPeriod(data, group, limit)}
+          limit={limit}
+          loading={loading}
+          emptyText="Chưa có hóa đơn trong khoảng thời gian này."
+          caption={`Mỗi ${unit} gồm ${limit} cột: ${limit} ${name} có ${labels.amountLabel} cao nhất của chính ${unit} đó, màu theo thứ hạng.`}
+          onSelect={(entry) => onSelect(entry.row)}
+        />
+      </div>
     </Section>
   );
 }

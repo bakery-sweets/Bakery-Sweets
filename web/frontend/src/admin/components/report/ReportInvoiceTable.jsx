@@ -1,4 +1,4 @@
-// Form phụ của cửa sổ xem chi tiết: danh sách hóa đơn (phân trang ở máy chủ) đứng sau dòng thống kê vừa bấm.
+// Form phụ của khung xem chi tiết: danh sách hóa đơn (phân trang ở máy chủ) đứng sau dòng thống kê vừa bấm.
 // Bấm một hóa đơn để mở các món trên hóa đơn đó ngay bên dưới.
 import { Fragment, useState } from "react";
 import useServerList from "../../hooks/useServerList";
@@ -58,7 +58,7 @@ export default function ReportInvoiceTable({ query, focusLabel }) {
   const [openId, setOpenId] = useState(null);
   const isProduct = query.dimension === "product";
   const s = list.summary;
-  const colSpan = isProduct ? 8 : 7;
+  const colSpan = isProduct ? 6 : 5;
   const toggle = (id) => setOpenId((cur) => (cur === id ? null : id));
 
   return (
@@ -84,12 +84,10 @@ export default function ReportInvoiceTable({ query, focusLabel }) {
           <thead>
             <tr>
               <th style={{ width: "28px" }}></th>
-              <th>Mã đơn</th>
-              <th>Ngày đặt</th>
+              <th>Hóa đơn</th>
               <th>Khách hàng</th>
               <th>Nhân viên lập</th>
-              {isProduct && <th className="num">SL {focusLabel}</th>}
-              <th className="num">Số bánh</th>
+              {isProduct && <th className="num">SL bánh này</th>}
               <th className="num">Tiền hóa đơn</th>
             </tr>
           </thead>
@@ -116,22 +114,23 @@ export default function ReportInvoiceTable({ query, focusLabel }) {
                     <td>
                       <ion-icon name={open ? "chevron-down-outline" : "chevron-forward-outline"}></ion-icon>
                     </td>
-                    <td style={{ fontWeight: 700 }}>{o.order_code || `#${o.order_id}`}</td>
-                    <td>{dateTime(o.order_date)}</td>
+                    <td>
+                      <b>{o.order_code || `#${o.order_id}`}</b>
+                      <small className="drill-muted">{dateTime(o.order_date)}</small>
+                    </td>
                     <td>
                       {o.customer_name}
                       <small className="drill-muted">{o.customer_phone}</small>
                     </td>
                     <td>{o.staff_name}</td>
                     {isProduct && <td className="num">{count(o.focus_quantity)}</td>}
-                    <td className="num">{count(o.total_quantity)}</td>
                     <td className="num strong">{money(o.final_cost)}</td>
                   </tr>
                   {open && (
                     <tr className="drill-items-row">
                       <td colSpan={colSpan}>
                         <div className="drill-items-meta">
-                          Thanh toán: {PAYMENT_METHOD[o.payment_method] || o.payment_method || "—"}
+                          Thanh toán: {PAYMENT_METHOD[o.payment_method] || o.payment_method || "—"} · {count(o.total_quantity)} bánh
                         </div>
                         <InvoiceItems invoice={o} focusId={isProduct ? query.key : null} />
                       </td>

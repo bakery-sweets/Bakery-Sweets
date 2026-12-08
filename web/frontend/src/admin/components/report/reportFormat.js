@@ -63,4 +63,9 @@ export const CHART_COLORS = {
   orange: "#f2a65a",
   blue: "#5b8def",
   green: "#22a06b",
+  purple: "#9b6bd6",
 };
+
+// Màu lần lượt cho các series của biểu đồ nhiều cột (Top 1, Top 2, ...).
+// Cam đậm hơn CHART_COLORS.orange để 5 màu đủ tách nhau (kể cả người mù màu) và không chìm trên nền trắng
+export const SERIES_COLORS = [CHART_COLORS.pink, "#e08a2e", CHART_COLORS.blue, CHART_COLORS.green, CHART_COLORS.purple];

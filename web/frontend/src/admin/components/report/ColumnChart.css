@@ -6,9 +6,13 @@
 }
 
 .trend-col.is-clickable,
-.rank-row.is-clickable,
 .product-chart-row.is-clickable {
   cursor: pointer;
+}
+
+.product-chart-row.is-selected {
+  background: #fff5f8;
+  box-shadow: inset 3px 0 0 #de5d7c;
 }
 
 .trend-col.is-selected .trend-bars {
@@ -22,59 +26,74 @@
   color: #f9a8c0;
 }
 
-/* Chú thích dưới biểu đồ */
+/* Chú thích dưới biểu đồ: màu từng series + một câu nói biểu đồ thể hiện gì */
 .chart-legend {
-  margin-top: 14px;
-  padding: 10px 14px;
-  border: 1px dashed #e2e8f0;
+  margin-top: 12px;
+  padding: 8px 12px;
   border-radius: 10px;
   background: #fbfcfd;
-}
-
-.chart-legend-title {
-  margin-bottom: 6px;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: #94a3b8;
 }
 
 .chart-legend-items {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
+  align-items: center;
+  gap: 6px 16px;
   font-size: 12.5px;
   font-weight: 700;
   color: #475569;
 }
 
-.chart-legend-items span {
+.chart-legend-items > span,
+.chart-legend-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-.chart-legend-notes {
-  margin: 6px 0 0;
-  padding-left: 18px;
+.chart-legend-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.chart-legend-btn {
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.chart-legend-btn:hover,
+.chart-legend-btn:focus-visible {
+  border-color: #fbd5df;
+  background: #fff5f8;
+  outline: none;
+}
+
+.chart-legend-caption {
+  margin: 4px 0 0;
   font-size: 12px;
-  line-height: 1.6;
   color: #64748b;
 }
 
-.chart-legend-notes:empty {
-  display: none;
+/* Cột màu bấm được (biểu đồ nhiều cột theo nhân viên / khách hàng / sản phẩm) */
+.trend-bar.is-clickable {
+  cursor: pointer;
+}
+
+.trend-bar.is-clickable:hover {
+  filter: brightness(0.88);
 }
 
 /* Dòng bảng bấm được để mở chi tiết */
 .report-table tbody tr.is-clickable {
   cursor: pointer;
-}
-
-.report-table tbody tr.is-clickable:hover td,
-.report-table tbody tr.is-clickable:focus-visible td {
-  background: #fff5f8;
 }
 
 .report-table tbody tr.is-clickable:focus-visible {

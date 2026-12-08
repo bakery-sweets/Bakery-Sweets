@@ -1,13 +1,13 @@
 // "Sản phẩm bán chạy" trong mục Tổng quan: thanh ngang theo tiền bánh trong khoảng ngày đang lọc.
-// Bấm một sản phẩm để mở cửa sổ chi tiết.
+// Bấm một sản phẩm để mở chi tiết ở khung bên cạnh.
 import { useState } from "react";
 import { ChartLegend } from "./ColumnChart";
 import { CHART_COLORS, money, percent } from "./reportFormat";
 
 const TOP_PRODUCTS = 5;
 
-// sales: report.product_sales; onSelect({ product_id, name, category, amount, quantity, share })
-export default function OverviewProducts({ sales, loading, onSelect }) {
+// sales: report.product_sales; onSelect({ product_id, name, category, amount, quantity, share }); selectedKey: mã sản phẩm đang mở
+export default function OverviewProducts({ sales, loading, onSelect, selectedKey }) {
   const [showAll, setShowAll] = useState(false);
 
   const rows = sales.map((r) => ({ ...r, value: Number(r.amount) })).filter((r) => r.value > 0);
@@ -34,7 +34,7 @@ export default function OverviewProducts({ sales, loading, onSelect }) {
             {shown.map((r, i) => (
               <li
                 key={r.product_id}
-                className="product-chart-row is-clickable"
+                className={`product-chart-row is-clickable ${String(r.product_id) === selectedKey ? "is-selected" : ""}`}
                 tabIndex={0}
                 role="button"
                 aria-label={`${r.name}: ${money(r.value)}. Bấm để xem chi tiết`}
@@ -69,9 +69,8 @@ export default function OverviewProducts({ sales, loading, onSelect }) {
             </button>
           )}
           <ChartLegend
-            clickable
-            series={[{ key: "amount", label: "Tiền bánh của sản phẩm trong khoảng ngày đang lọc", color: CHART_COLORS.pink }]}
-            notes={["Số % bên phải là tỷ trọng trên tổng tiền bánh của mọi sản phẩm (đơn giá × số lượng, trước voucher)."]}
+            series={[{ key: "amount", label: "Tiền bánh của sản phẩm", color: CHART_COLORS.pink }]}
+            caption="Số % là tỷ trọng trên tổng tiền bánh trong khoảng ngày đang lọc."
           />
         </>
       )}

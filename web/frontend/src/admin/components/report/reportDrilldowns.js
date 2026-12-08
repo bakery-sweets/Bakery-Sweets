@@ -1,7 +1,7 @@
-// Cấu hình cửa sổ xem chi tiết (main - subform) cho từng loại dòng thống kê (không có giao diện).
+// Cấu hình khung xem chi tiết (main - subform) cho từng loại dòng thống kê (không có giao diện).
 // Mỗi hàm trả về { eyebrow, title, subtitle, stats, chart, query, focusLabel }:
 //   stats : thẻ số liệu ở form chính
-//   chart : biểu đồ cột ở form chính ({ title, items, series, notes }), null nếu không có
+//   chart : biểu đồ cột ở form chính ({ title, items, series, caption }), null nếu không có
 //   query : tham số gọi GET /admin/statistical/report/invoices cho form phụ (danh sách hóa đơn)
 import { CHART_COLORS, count, dmy, groupLabel, money, percent, shortPeriod } from "./reportFormat";
 
@@ -30,7 +30,7 @@ export function periodDrilldown(row, group) {
             values: [Number(p.amount)],
           })),
           series: [{ key: "amount", label: "Tiền bánh (đơn giá × số lượng)", color: CHART_COLORS.pink }],
-          notes: ["Mỗi cột là một sản phẩm; chiều cao cột là tiền bánh bán được trong kỳ."],
+          caption: "Mỗi cột là tiền bán của một bánh trong kỳ.",
         }
       : null,
     query: { dimension: "period", from_date: row.from_date, to_date: row.to_date },
@@ -62,7 +62,7 @@ export function pivotDrilldown(kind, row, data, group, from, to) {
       title: `${k.amountName} theo từng ${groupLabel(group)}`,
       items: data.columns.map((c, i) => ({ key: c, label: c, short: shortPeriod(group, c), values: [values[i]] })),
       series: [{ key: "amount", label: k.amountName, color: CHART_COLORS.pink }],
-      notes: [`Mỗi cột là một ${groupLabel(group)}; cột trống là kỳ không phát sinh hóa đơn.`],
+      caption: `Mỗi cột là một ${groupLabel(group)}.`,
     },
     query: { dimension: kind, key: row.key, from_date: from, to_date: to },
     focusLabel: kind === "product" ? row.name : null,
@@ -85,7 +85,7 @@ export function productDrilldown({ product_id, name, category, amount, quantity,
           title: `Tiền bánh theo từng quý năm ${year}`,
           items: quarters.map((v, i) => ({ key: i + 1, label: `Quý ${i + 1}/${year}`, short: `Q${i + 1}`, values: [Number(v)] })),
           series: [{ key: "amount", label: "Tiền bánh", color: CHART_COLORS.pink }],
-          notes: ["Mỗi cột là một quý của năm đang xem."],
+          caption: "Mỗi cột là một quý.",
         }
       : null,
     query: { dimension: "product", key: String(product_id), from_date: from, to_date: to },

@@ -1,9 +1,12 @@
 // Biểu đồ cột dùng chung của trang Báo cáo doanh thu (cùng kiểu với biểu đồ Top 3 sản phẩm theo kỳ).
-//   items : [{ key, label, short, values: [số theo từng series] }]  — mỗi item là một cột (hoặc nhóm cột)
-//   series: [{ key, label, color }]                                  — mỗi series là một màu cột, liệt kê ở chú thích
-//   onSelect(item): bấm (hoặc Enter) vào cột để mở chi tiết; không truyền thì cột chỉ để xem
-//   renderTip(item): nội dung khung rê chuột; mặc định là tên cột + giá trị từng series
-//   notes : các dòng giải thích in dưới chú thích màu
+//   items  : [{ key, label, short, values: [số theo từng series] }] — mỗi item là một nhóm cột trên trục ngang
+//   series : [{ key, label, color }]                                 — mỗi series là một màu cột, liệt kê ở chú thích
+//   onSelect(item)            : bấm (hoặc Enter) vào cả nhóm cột để mở chi tiết
+//   onSelectBar(item, index)  : bấm vào một cột màu (series thứ index) để mở chi tiết của series đó
+//   onSelectSeries(s, index)  : bấm vào tên series ở chú thích
+//   renderTip(item)           : nội dung khung rê chuột; mặc định là tên nhóm + giá trị từng series
+//   caption                   : một câu ngắn nói biểu đồ thể hiện gì, in ở chú thích
+//   legend                    : chú thích tự vẽ thay cho chú thích màu mặc định (VD tên theo từng kỳ)
 import { compactMoney, money, niceStep } from "./reportFormat";
 import "./ColumnChart.css";
 
@@ -23,24 +26,26 @@ function DefaultTip({ item, series }) {
   );
 }
 
-export function ChartLegend({ series, notes = [], clickable }) {
+export function ChartLegend({ series, caption, onSelectSeries }) {
   return (
     <div className="chart-legend">
-      <div className="chart-legend-title">Chú thích</div>
       <div className="chart-legend-items">
-        {series.map((s) => (
-          <span key={s.key}>
-            <i className="trend-swatch" style={{ background: s.color }} />
-            {s.label}
-          </span>
-        ))}
+        <span className="chart-legend-title">Chú thích:</span>
+        {series.map((s, i) =>
+          onSelectSeries ? (
+            <button key={s.key} type="button" className="chart-legend-btn" title={`Xem chi tiết ${s.label}`} onClick={() => onSelectSeries(s, i)}>
+              <i className="trend-swatch" style={{ background: s.color }} />
+              {s.label}
+            </button>
+          ) : (
+            <span key={s.key}>
+              <i className="trend-swatch" style={{ background: s.color }} />
+              {s.label}
+            </span>
+          ),
+        )}
       </div>
-      <ul className="chart-legend-notes">
-        {notes.map((n) => (
-          <li key={n}>{n}</li>
-        ))}
-        {clickable && <li>Bấm vào một cột / dòng (hoặc chọn bằng phím Tab rồi nhấn Enter) để mở chi tiết và danh sách hóa đơn.</li>}
-      </ul>
+      {caption && <p className="chart-legend-caption">{caption}</p>}
     </div>
   );
 }
@@ -51,12 +56,15 @@ export default function ColumnChart({
   loading,
   emptyText = "Chưa có dữ liệu trong khoảng thời gian này.",
   onSelect,
+  onSelectBar,
+  onSelectSeries,
   selectedKey,
   renderTip,
-  notes,
+  caption,
   height = 240,
   colWidth = 36,
   wideLabels = false,
+  legend,
 }) {
   const max = Math.max(0, ...items.flatMap((d) => d.values.map(Number)));
   if (max === 0) {
@@ -70,6 +78,7 @@ export default function ColumnChart({
   // Nhiều cột (xem theo ngày) thì thưa nhãn trục ngang để không chồng chữ
   const every = wideLabels ? 1 : Math.ceil(items.length / MAX_X_LABELS);
   const select = (item) => onSelect && onSelect(item);
+  const clickable = !!(onSelect || onSelectBar);
 
   return (
     <div className={`trend-chart column-chart ${loading ? "is-loading" : ""}`} style={{ "--trend-h": `${height}px` }}>
@@ -104,20 +113,31 @@ export default function ColumnChart({
               >
                 <div className="trend-bars">
                   {series.map((s, idx) => (
-                    <span key={s.key} className="trend-bar" style={{ height: pct(d.values[idx] || 0), background: s.color }} />
+                    <span
+                      key={s.key}
+                      className={`trend-bar ${onSelectBar ? "is-clickable" : ""}`}
+                      style={{ height: pct(d.values[idx] || 0), background: s.color }}
+                      onClick={
+                        onSelectBar &&
+                        ((e) => {
+                          e.stopPropagation();
+                          onSelectBar(d, idx);
+                        })
+                      }
+                    />
                   ))}
                 </div>
                 <span className="trend-x" title={d.label}>{i % every === 0 ? d.short : ""}</span>
                 <div className={`trend-tip ${i >= items.length / 2 ? "to-left" : ""}`} role="tooltip">
                   {renderTip ? renderTip(d) : <DefaultTip item={d} series={series} />}
-                  {onSelect && <em className="trend-tip-hint">Bấm để xem chi tiết</em>}
+                  {clickable && <em className="trend-tip-hint">{onSelectBar ? "Bấm vào một cột để xem chi tiết" : "Bấm để xem chi tiết"}</em>}
                 </div>
               </div>
             ))}
           </div>
         </div>
       </div>
-      <ChartLegend series={series} notes={notes} clickable={!!onSelect} />
+      {legend ?? <ChartLegend series={series} caption={caption} onSelectSeries={onSelectSeries} />}
     </div>
   );
 }

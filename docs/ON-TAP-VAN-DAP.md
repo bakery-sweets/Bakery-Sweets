@@ -458,9 +458,9 @@ Quy tắc: **các mục nối VÀ; trong một mục chọn nhiều là HOẶC.*
 - Service: `AdminReportService.top_products_by_quarter` trong [report_service.py](../web/backend/app/services/admin/report_service.py) — đúng lời giải §6 Bài 3 (`SUM(CASE WHEN QUARTER(...) = k ...)`), thêm danh mục (`LEFT JOIN category`), tổng số lượng và tham số `quarter`: có `quarter` thì xếp hạng theo cột quý đó (`rank_by = quarter_cols[quarter - 1]`), không có thì theo tổng cả năm.
 - API: `GET /api/admin/statistical/top-products-by-quarter?year=2026&limit=10&quarter=2` (limit 1–50, quarter 1–4, bỏ `quarter` = cả năm).
 - Giao diện: khối **"Top 10 Sản Phẩm Bán Chạy Năm / Quý ..."** trong trang Báo Cáo Doanh Thu: chọn năm, **Cả năm / Quý 1–4**, Top 5 / Top 10.
-  - Biểu đồ thanh ngang xếp hạng (`TopProductsChart` trong [Statistical.jsx](../web/frontend/src/admin/pages/Statistical.jsx)): thanh dài theo tiền bán của kỳ đang chọn, `width = tiền / tiền của hạng 1 × 100%`.
-  - Cột "Q1–Q4" là 4 cột nhỏ theo tỉ lệ quý cao nhất của chính bánh đó → thấy bánh bán mạnh mùa nào (VD Mango mạnh Q2–Q3, Longan vào top Q3 nhờ mùa nhãn). Rê chuột vào dòng để xem tiền từng quý.
-  - Bảng số liệu bên dưới tô đậm cột quý đang xếp hạng (`PivotTable` tham số `highlightCol`).
+  - **Bảng bên trái** (`PivotTable` chế độ `compact`): mỗi dòng một bánh, 4 cột quý + tổng cộng, tô đậm cột quý đang xếp hạng (`highlightCol`).
+  - **Biểu đồ bên phải** ([PeriodTopChart.jsx](../web/frontend/src/admin/components/report/PeriodTopChart.jsx)): mỗi quý một nhóm 5 cột = **top 5 của chính quý đó**, lấy bằng 4 lần gọi cùng API với `quarter=1..4&limit=5` → bánh chỉ mạnh một mùa (VD Longan quý 3) vẫn hiện ở quý đó. Màu theo thứ hạng trong quý, chú thích ghi tên theo từng quý.
+  - Các mục **Thống kê theo nhân viên / khách hàng / sản phẩm** dùng cùng bố cục: bảng bên trái (10 dòng đầu, nút "Xem thêm"), biểu đồ top 3 / top 5 của từng kỳ bên phải; đổi **Chia theo** ngày / tháng / quý / năm thì cả hai vẽ lại (top của từng kỳ tính ngay ở trình duyệt từ bảng chéo).
 - **Đã đối chiếu**: con số khớp từng đồng với bảng "Thống kê theo sản phẩm" (gom theo quý) của báo cáo cũ — 2 cách tính độc lập (SQL `GROUP BY` và gom bằng Python) cho cùng kết quả.
 
 ### 10.4. AND / OR / = / ≥ / ≤ trong tìm kiếm đơn hàng (trả lời miệng)

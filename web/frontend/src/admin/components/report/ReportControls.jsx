@@ -2,7 +2,8 @@
 import { toLocalDateInput } from "../../../utils/format";
 import { rangeError } from "./reportFilters";
 
-export function Section({ title, subtitle, actions, children }) {
+// detail: khung chi tiết (form chính - form phụ) của dòng vừa bấm, hiện bên phải nội dung của mục
+export function Section({ title, subtitle, actions, detail, children }) {
   return (
     <div className="admin-card-box">
       <div className="admin-card-box-header">
@@ -12,7 +13,10 @@ export function Section({ title, subtitle, actions, children }) {
         </div>
         {actions}
       </div>
-      {children}
+      <div className={`report-split ${detail ? "has-detail" : ""}`}>
+        <div className="report-split-main">{children}</div>
+        {detail}
+      </div>
     </div>
   );
 }

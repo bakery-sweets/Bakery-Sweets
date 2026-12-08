@@ -97,8 +97,8 @@ function TimeTable({ rows, loading, onSelect }) {
   );
 }
 
-// rows: report.by_time; group: day | month | quarter | year; onSelect(row): mở chi tiết một kỳ
-export default function TimeStats({ rows, group, loading, onSelect }) {
+// rows: report.by_time; group: day | month | quarter | year; onSelect(row): mở chi tiết một kỳ; selectedKey: kỳ đang mở
+export default function TimeStats({ rows, group, loading, onSelect, selectedKey }) {
   const [showTable, setShowTable] = useState(false);
   const items = rows.map((r) => ({
     key: r.label,
@@ -118,10 +118,8 @@ export default function TimeStats({ rows, group, loading, onSelect }) {
         emptyText="Chưa bán được bánh nào trong khoảng thời gian này."
         renderTip={(item) => <PeriodTip row={item.row} />}
         onSelect={(item) => onSelect(item.row)}
-        notes={[
-          `Mỗi ${unit} có 3 cột là 3 sản phẩm có tiền bán cao nhất của ${unit} đó (tiền bánh = đơn giá × số lượng, trước voucher).`,
-          "Trục dọc: tiền bánh (tr = triệu đồng, k = nghìn đồng). Rê chuột vào cột để xem tên bánh, thu – chi – lợi nhuận của kỳ.",
-        ]}
+        selectedKey={selectedKey}
+        caption={`Mỗi ${unit} gồm 3 cột: tiền bán của 3 bánh bán chạy nhất ${unit} đó.`}
       />
       <DataTableToggle open={showTable} onToggle={() => setShowTable((v) => !v)}>
         <TimeTable rows={rows} loading={loading} onSelect={onSelect} />

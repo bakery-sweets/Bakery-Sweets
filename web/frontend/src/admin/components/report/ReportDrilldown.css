@@ -1,6 +1,62 @@
-/* ===== Cửa sổ xem chi tiết (main - subform) của trang Báo cáo doanh thu ===== */
-.order-modal.drill-modal {
-  max-width: 1040px;
+/* ===== Khung xem chi tiết (main - subform) hiện bên phải mục thống kê của trang Báo cáo doanh thu ===== */
+.drill-panel {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #fbd5df;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(222, 93, 124, 0.08);
+  animation: drill-panel-in 0.2s ease-out;
+}
+
+@keyframes drill-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+.drill-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.drill-eyebrow {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #de5d7c;
+}
+
+.drill-panel-head h3 {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.drill-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #e2e8f0;
+  border-radius: 50%;
+  background: #ffffff;
+  font-size: 20px;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.drill-close:hover {
+  border-color: #fbd5df;
+  color: #de5d7c;
 }
 
 .drill-subtitle {
@@ -16,7 +72,7 @@
 
 .drill-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 10px;
 }
 
@@ -37,7 +93,7 @@
 }
 
 .drill-stat b {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 800;
   color: #1e293b;
   font-variant-numeric: tabular-nums;
@@ -109,7 +165,7 @@
   font-weight: 600;
 }
 
-/* Bảng hóa đơn đã phân trang nên không cuộn lồng bên trong cửa sổ */
+/* Bảng hóa đơn đã phân trang nên không cuộn lồng bên trong khung chi tiết */
 .drill-sub .report-table-scroll {
   max-height: none;
 }
@@ -134,7 +190,7 @@
 }
 
 .drill-items-row > td {
-  padding: 4px 16px 14px 44px !important;
+  padding: 4px 12px 12px 28px !important;
   background: #fffafc;
 }
 

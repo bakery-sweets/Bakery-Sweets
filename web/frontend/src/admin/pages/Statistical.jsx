@@ -1,5 +1,5 @@
 // Trang Báo cáo doanh thu: giữ bộ lọc, tải báo cáo và ghép các mục thống kê.
-// Biểu đồ, bảng và cửa sổ xem chi tiết (main - subform) nằm trong admin/components/report/.
+// Biểu đồ, bảng và khung xem chi tiết (main - subform) hiện bên cạnh nằm trong admin/components/report/.
 import { useCallback, useEffect, useState } from "react";
 import AdminHeader from "../components/AdminHeader";
 import { adminStatisticalApi } from "../../api/admin";
@@ -14,7 +14,7 @@ import OverviewProducts from "../components/report/OverviewProducts";
 import TimeStats from "../components/report/TimeStats";
 import TopProductsByQuarter from "../components/report/TopProductsByQuarter";
 import PivotStats from "../components/report/PivotStats";
-import ReportDrilldownModal from "../components/report/ReportDrilldownModal";
+import ReportDrillPanel from "../components/report/ReportDrillPanel";
 import "./Statistical.css";
 
 // Các mục thống kê chi tiết: hiện mặc định, bấm nút để ẩn / hiện
@@ -49,7 +49,7 @@ export default function Statistical() {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [openDetails, setOpenDetails] = useState(DETAIL_TABLES.map((d) => d.key));
-  // Cửa sổ xem chi tiết đang mở (cấu hình từ reportDrilldowns.js), null = đóng
+  // Khung chi tiết đang mở (cấu hình từ reportDrilldowns.js + source: mục chứa nó, selectedKey: dòng / cột vừa bấm), null = đóng
   const [drill, setDrill] = useState(null);
   const closeDrill = useCallback(() => setDrill(null), []);
 
@@ -149,12 +149,15 @@ export default function Statistical() {
     },
   ];
 
-  // Mở cửa sổ chi tiết cho từng loại dòng thống kê
-  const openProduct = (p) => setDrill(productDrilldown(p, filter.from_date, filter.to_date));
-  const openPeriod = (row) => setDrill(periodDrilldown(row, filter.group_by));
+  // Mở khung chi tiết bên cạnh mục `source` cho từng loại dòng thống kê
+  const open = (source, selectedKey, config) => setDrill({ ...config, source, selectedKey });
+  const openProduct = (p) => open("overview", String(p.product_id), productDrilldown(p, filter.from_date, filter.to_date));
+  const openPeriod = (row) => open("time", row.label, periodDrilldown(row, filter.group_by));
   const openQuarterProduct = (r, year, quarter) => {
     const [from, to] = quarterRange(year, quarter);
-    setDrill(
+    open(
+      "top",
+      String(r.product_id),
       productDrilldown(
         { product_id: r.product_id, name: r.product_name, category: r.category, amount: quarter ? r.quarters[quarter - 1] : r.total, quantity: r.quantity, quantityLabel: quarter ? `Số lượng bán cả năm ${year}` : "Số lượng bán", quarters: r.quarters, year },
         from,
@@ -164,7 +167,10 @@ export default function Statistical() {
   };
   const reportKey = { staff: "by_staff", customer: "by_customer", product: "by_product" };
   const openPivot = (kind) => (row) =>
-    setDrill(pivotDrilldown(kind, row, report[reportKey[kind]], filter.detail_group_by, filter.detail_from_date, filter.detail_to_date));
+    open(kind, row.key, pivotDrilldown(kind, row, report[reportKey[kind]], filter.detail_group_by, filter.detail_from_date, filter.detail_to_date));
+  // Khung chi tiết và dòng đang chọn của một mục (chỉ mục vừa bấm mới có)
+  const detailOf = (source) => (drill?.source === source ? <ReportDrillPanel drill={drill} onClose={closeDrill} /> : null);
+  const selectedOf = (source) => (drill?.source === source ? drill.selectedKey : undefined);
 
   return (
     <>
@@ -196,6 +202,7 @@ export default function Statistical() {
           title="Tổng Quan"
           subtitle={`Các hóa đơn (đơn hoàn tất) ${rangeText}`}
           actions={<RangePresets from={filter.from_date} to={filter.to_date} onChange={(from_date, to_date) => updateFilter({ from_date, to_date })} />}
+          detail={detailOf("overview")}
         >
           <DateRangeFilter from={filter.from_date} to={filter.to_date} onChange={(from_date, to_date) => updateFilter({ from_date, to_date })} />
           <div className="report-kpi-grid">
@@ -203,7 +210,7 @@ export default function Statistical() {
               <KpiTile key={k.label} {...k} />
             ))}
           </div>
-          <OverviewProducts sales={report.product_sales} loading={loading} onSelect={openProduct} />
+          <OverviewProducts sales={report.product_sales} loading={loading} onSelect={openProduct} selectedKey={selectedOf("overview")} />
         </Section>
 
         {/* b) Top 3 sản phẩm và thu - chi theo ngày / tháng / quý / năm */}
@@ -211,6 +218,7 @@ export default function Statistical() {
           title={`Top 3 Sản Phẩm Bán Chạy Theo ${groupTitle(filter.group_by)}`}
           subtitle={`Mỗi ${groupLabel(filter.group_by)} là 3 bánh có tiền bán cao nhất (đơn giá × số lượng); bảng số liệu có thêm tổng thu – chi, ${timeScopeText}`}
           actions={<GroupTabs items={TIME_GROUPS} value={filter.group_by} onChange={(key) => updateFilter({ group_by: key })} />}
+          detail={detailOf("time")}
         >
           {filter.group_by === "day" && (
             <DateRangeFilter
@@ -220,11 +228,11 @@ export default function Statistical() {
             />
           )}
           {usesYear(filter) && <YearFilter value={filter.time_year} years={years} onChange={(time_year) => updateFilter({ time_year })} />}
-          <TimeStats rows={report.by_time} group={filter.group_by} loading={loading} onSelect={openPeriod} />
+          <TimeStats rows={report.by_time} group={filter.group_by} loading={loading} onSelect={openPeriod} selectedKey={selectedOf("time")} />
         </Section>
 
         {/* c) Top N sản phẩm theo 4 quý của năm */}
-        <TopProductsByQuarter years={years} onSelect={openQuarterProduct} />
+        <TopProductsByQuarter years={years} onSelect={openQuarterProduct} selectedKey={selectedOf("top")} detail={detailOf("top")} />
 
         {/* d) Thống kê theo nhân viên / khách hàng / sản phẩm: dùng chung khoảng ngày và cách gom cột */}
         <div className="admin-card-box">
@@ -253,7 +261,7 @@ export default function Statistical() {
           {openDetails.length > 0 && (
             <div className="report-detail-controls">
               <div className="report-detail-control">
-                <span>Mỗi cột của bảng là một</span>
+                <span>Chia theo</span>
                 <GroupTabs items={TIME_GROUPS} value={filter.detail_group_by} onChange={(detail_group_by) => updateFilter({ detail_group_by })} />
               </div>
               <DateRangeFilter
@@ -271,15 +279,17 @@ export default function Statistical() {
             key={d.key}
             kind={d.key}
             title={d.title}
-            subtitle={`${d.what}, ${detailRangeText}. Bảng số liệu chia theo ${groupLabel(filter.detail_group_by)}`}
+            subtitle={`${d.what} theo từng ${groupLabel(filter.detail_group_by)}, ${detailRangeText}`}
             data={report[reportKey[d.key]]}
+            group={filter.detail_group_by}
             loading={loading}
             onSelect={openPivot(d.key)}
+            selectedKey={selectedOf(d.key)}
+            detail={detailOf(d.key)}
           />
         ))}
       </div>
 
-      {drill && <ReportDrilldownModal drill={drill} onClose={closeDrill} />}
     </>
   );
 }
