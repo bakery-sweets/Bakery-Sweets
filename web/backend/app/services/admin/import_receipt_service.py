@@ -16,11 +16,13 @@ from app.services.pagination import fold_d, like_pattern, page_window
 RECEIPT_STATUSES = ("Pending", "Completed", "Cancelled")
 
 class AdminImportReceiptService:
+    # Lấy danh sách toàn bộ nhà cung cấp (sắp xếp theo mã NCC) để hiển thị dropdown chọn NCC khi tạo phiếu nhập
     @staticmethod
     def get_suppliers(db: Session) -> List[Supplier]:
         """Danh sách mọi nhà cung cấp, sắp theo mã nhà cung cấp."""
         return db.query(Supplier).order_by(Supplier.supplier_code).all()
 
+    # Load dữ liệu phiếu nhập có phân trang lên trang quản lý phiếu nhập (lọc tab, tìm kiếm không dấu, đếm số phiếu từng tab)
     @staticmethod
     def page(db: Session, tab: str, keyword: Optional[str], page: int, page_size: int) -> Tuple[List[ImportReceipt], dict]:
         """
@@ -57,6 +59,7 @@ class AdminImportReceiptService:
         items = query.order_by(ImportReceipt.import_id.desc()).offset(offset).limit(page_size).all()
         return items, {"total": total, "page": page, "page_size": page_size, "total_pages": total_pages, "counts": counts}
 
+    # Lấy chi tiết 1 phiếu nhập theo ID (dùng khi xuất PDF phiếu nhập; báo 404 nếu không tồn tại)
     @staticmethod
     def get_by_id(db: Session, import_id: int) -> ImportReceipt:
         """Lấy phiếu nhập theo `import_id`; không có thì ném `NotFoundError`."""
@@ -65,12 +68,14 @@ class AdminImportReceiptService:
             raise NotFoundError("Không tìm thấy phiếu nhập")
         return receipt
 
+    # Gửi sự kiện realtime 'stock_changed' để các màn hình đang mở tự cập nhật số lượng tồn kho mới
     @staticmethod
     def _notify_stock(db: Session, receipt: ImportReceipt) -> None:
         """Phát sự kiện tồn kho đổi (`RealtimeService.stock_changed`) cho các bánh trong phiếu."""
         # Tồn kho vừa được cộng: báo các màn hình đang mở cập nhật số lượng còn lại
         RealtimeService.stock_changed(db, [(d.product_id, d.size_id) for d in receipt.details])
 
+    # Tự sinh mã phiếu nhập tiếp theo dạng PN001, PN002... dựa trên mã lớn nhất hiện có trong CSDL
     @staticmethod
     def _next_code(db: Session) -> str:
         """Sinh mã phiếu nhập kế tiếp dạng `PN001`: số lớn nhất hiện có cộng 1."""
@@ -82,6 +87,7 @@ class AdminImportReceiptService:
         ]
         return f"PN{(max(numbers) + 1) if numbers else 1:03d}"
 
+    # Cộng số lượng nhập từ chi tiết phiếu vào tồn kho product_sizes (khóa dòng FOR UPDATE để tránh xung đột)
     @staticmethod
     def _add_stock(db: Session, receipt: ImportReceipt) -> None:
         """Cộng kho theo từng dòng phiếu, khóa dòng `product_sizes` bằng `with_for_update`; chưa commit."""
@@ -94,6 +100,7 @@ class AdminImportReceiptService:
                 raise BadRequestError(f"Sản phẩm #{d.product_id} không còn kích cỡ này để nhập kho")
             ps.stock_quantity += d.quantity
 
+    # Tạo phiếu nhập mới: kiểm tra NCC & chi tiết bánh, tính tổng tiền; nếu Completed thì cộng kho & bắn realtime
     @staticmethod
     def create(db: Session, data: ImportReceiptCreate) -> ImportReceipt:
         """Tạo phiếu nhập kèm chi tiết (master-detail); tạo ở trạng thái `Completed` thì cộng kho luôn."""
@@ -148,6 +155,7 @@ class AdminImportReceiptService:
             AdminImportReceiptService._notify_stock(db, receipt)
         return receipt
 
+    # Xác nhận nhập kho (Completed) hoặc hủy phiếu tạm (Cancelled); chỉ đổi được khi phiếu đang ở Pending
     @staticmethod
     def update_status(db: Session, import_id: int, new_status: str) -> ImportReceipt:
         """Xác nhận hoặc hủy phiếu đang `Pending`; xác nhận (`Completed`) thì cộng kho và báo realtime."""
@@ -171,6 +179,7 @@ class AdminImportReceiptService:
 
     # ===================== Nhập phiếu từ file Excel theo mẫu =====================
 
+    # Chuẩn bị danh sách dòng bánh/size đang kinh doanh kèm tồn kho để đổ sẵn vào file Excel mẫu tải về
     @staticmethod
     def excel_template_rows(db: Session) -> List[list]:
         """Các dòng điền sẵn cho file mẫu, theo thứ tự cột của IMPORT_RECEIPT_TEMPLATE"""
@@ -189,6 +198,7 @@ class AdminImportReceiptService:
             for ps in AdminProductService.active_variants(db)
         ]
 
+    # Đọc và kiểm tra file Excel nhập hàng (chưa ghi CSDL) để frontend đổ các dòng hợp lệ lên form tạo phiếu
     @staticmethod
     def preview_excel(db: Session, content: bytes, filename: Optional[str]) -> ImportExcelPreviewOut:
         """
