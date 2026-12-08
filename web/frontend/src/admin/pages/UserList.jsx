@@ -303,7 +303,7 @@ export default function UserList() {
 
     setIsUpdating(true);
     try {
-      const res = await adminUsersApi.update(editUser.phone, payload);
+      const res = await adminUsersApi.update(editUser.phone, payload); //Call api
       // Header lấy email từ phiên đăng nhập, nên đồng bộ lại khi admin tự sửa hồ sơ của mình
       if (isEditingSelf) {
         const { token, setUser } = useAdminAuthStore.getState();
