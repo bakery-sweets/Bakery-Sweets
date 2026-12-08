@@ -532,9 +532,7 @@ export default function OrderList() {
         <EmptyState
           icon="calendar-outline"
           title={`Hôm nay chưa có đơn ở mục "${tabLabel}"`}
-          text="Muốn xem đơn của ngày khác, chọn thời gian trong Lọc nâng cao."
-          actionLabel="Chọn thời gian"
-          onAction={() => setShowFilter(true)}
+          text="Tìm theo mã đơn hoặc SĐT để tra cứu đơn của ngày khác."
         />
       );
     }
@@ -625,15 +623,17 @@ export default function OrderList() {
                 </button>
               )}
             </div>
-            <button
-              type="button"
-              className={showFilter || filtering ? "btn-pill-primary" : "btn-pill-outline"}
-              onClick={() => setShowFilter((v) => !v)}
-              aria-expanded={showFilter}
-            >
-              <ion-icon name="options-outline"></ion-icon>
-              <span>Lọc nâng cao{filtering ? ` (${total})` : ""}</span>
-            </button>
+            {false && (
+              <button
+                type="button"
+                className={showFilter || filtering ? "btn-pill-primary" : "btn-pill-outline"}
+                onClick={() => setShowFilter((v) => !v)}
+                aria-expanded={showFilter}
+              >
+                <ion-icon name="options-outline"></ion-icon>
+                <span>Lọc nâng cao{filtering ? ` (${total})` : ""}</span>
+              </button>
+            )}
             <div className="order-toolbar-meta">
               {lastUpdatedText && (
                 <span className="order-last-updated">
@@ -667,13 +667,15 @@ export default function OrderList() {
             </div>
           </div>
 
-          <AdvancedOrderFilter
-            open={showFilter}
-            onClose={() => setShowFilter(false)}
-            filters={filters}
-            onApply={applyFilters}
-            resultCount={filtering ? total : null}
-          />
+          {false && (
+            <AdvancedOrderFilter
+              open={showFilter}
+              onClose={() => setShowFilter(false)}
+              filters={filters}
+              onApply={applyFilters}
+              resultCount={filtering ? total : null}
+            />
+          )}
 
           {/* Không tìm kiếm / không chọn thời gian: đơn đã xong chỉ hiện trong hôm nay */}
           {finishedTodayOnly && FINISHED_TABS.includes(activeTab) && !showFilter && (
@@ -683,7 +685,6 @@ export default function OrderList() {
                 {activeTab === "all" ? "Đơn đang xử lý hiện đầy đủ; đơn đã hoàn tất / đã hủy chỉ hiện trong " : "Đang hiện đơn trong "}
                 <strong>hôm nay</strong>. Tìm theo mã đơn / SĐT để tra mọi thời gian.
               </span>
-              <button type="button" onClick={() => setShowFilter(true)}>Xem ngày khác</button>
             </div>
           )}
 
