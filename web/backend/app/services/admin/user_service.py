@@ -28,6 +28,7 @@ class AdminUserService:
         if was_active and user.status == "locked":
             RealtimeService.kick_user(user.phone, "account_locked", {"reason": user.lock_reason})
 
+#Tìm kiếm
     @staticmethod
     def page(db: Session, role: str, keyword: Optional[str], page: int, page_size: int) -> Tuple[List[User], dict]:
         """
@@ -37,7 +38,7 @@ class AdminUserService:
         where = []
         if keyword and keyword.strip():
             pattern = like_pattern(keyword)
-            full_name = func.concat(func.coalesce(Customer.first_name, ""), " ", func.coalesce(Customer.last_name, ""))
+            full_name = func.concat(func.coalesce(Customer.first_name, ""), " ", func.coalesce(Customer.last_name, "")) #ghép firstname + space + lastname trong sql
             where.append(or_(
                 User.phone.like(pattern, escape="\\"),
                 User.email.like(pattern, escape="\\"),
@@ -77,7 +78,7 @@ class AdminUserService:
             first_name=data.first_name,
             last_name=data.last_name,
         )
-        db.add_all([new_user, new_customer])
+        db.add_all([new_user, new_customer]) #đưa vào session để chuẩn bị lưu trong cùng một giao dịch
         try:
             db.commit()
         except IntegrityError:
