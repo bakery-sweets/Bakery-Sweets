@@ -8,6 +8,7 @@ from app.core.exceptions import BadRequestError, NotFoundError
 from thesweets_common.models.product import Product, ProductSize
 from thesweets_common.models.promotion import Promotion, ProductPromotion, SingleUseVoucher
 from thesweets_common.pricing import discounted_price
+from thesweets_common.budget import get_budget_stats, remaining_budget_for, single_use_max_cost
 from app.schemas.admin.voucher import SingleUseVoucherGenerate, ProductPromotionInput
 
 # Bỏ các ký tự dễ đọc nhầm khi khách gõ lại mã: 0/O, 1/I/L
@@ -31,6 +32,7 @@ class AdminSingleUseVoucherService:
     def get_all(db: Session, status: Optional[str] = None, search: Optional[str] = None) -> List[SingleUseVoucher]:
         """Danh sách mã dùng 1 lần, lọc theo trạng thái (Hết hạn tính theo `expires_at`) và mã hoặc tên đợt."""
         q = db.query(SingleUseVoucher).options(
+            joinedload(SingleUseVoucher.promotion),
             joinedload(SingleUseVoucher.used_order),
             joinedload(SingleUseVoucher.used_by_customer),
         )
@@ -71,11 +73,32 @@ class AdminSingleUseVoucherService:
 
     @staticmethod
     def generate(db: Session, data: SingleUseVoucherGenerate, created_by: Optional[str]) -> List[SingleUseVoucher]:
-        """Sinh một đợt mã dùng 1 lần; vướng UNIQUE (2 admin sinh cùng lúc) thì thử lại tối đa 3 lần."""
+        """Sinh một đợt mã dùng 1 lần gắn vào chương trình; kiểm tra Tầng 1 không vượt ngân sách còn lại."""
+        # Khóa dòng chương trình để 2 admin sinh cùng lúc không vượt ngân sách
+        promo = (
+            db.query(Promotion)
+            .filter(Promotion.promotion_id == data.promotion_id)
+            .with_for_update()
+            .first()
+        )
+        if not promo:
+            raise BadRequestError("Chương trình khuyến mãi không tồn tại")
+
+        unit_cap = single_use_max_cost(data.discount_type, data.discount_value, data.max_discount_value)
+        batch_cost = unit_cap * data.quantity
+        st = get_budget_stats(db, promo)
+        if batch_cost > st.available_to_issue:
+            fmt = lambda x: f"{x:,.0f}đ".replace(",", ".")
+            raise BadRequestError(
+                f"Tổng mức giảm tối đa của đợt ({fmt(batch_cost)}) vượt ngân sách còn được phát hành "
+                f"của chương trình '{promo.promotion_code}' ({fmt(st.available_to_issue)})"
+            )
+
         # 31^8 ≈ 850 tỷ tổ hợp nên gần như không trùng; ràng buộc UNIQUE vẫn chặn trường hợp 2 admin sinh cùng lúc
         for _ in range(3):
             vouchers = [
                 SingleUseVoucher(
+                    promotion_id=promo.promotion_id,
                     code=code,
                     discount_type=data.discount_type,
                     discount_value=data.discount_value,
@@ -101,12 +124,24 @@ class AdminSingleUseVoucherService:
 
     @staticmethod
     def update_status(db: Session, voucher_id: int, status: str) -> SingleUseVoucher:
-        """Khóa dòng mã (`with_for_update`) rồi đổi trạng thái; mã đã dùng thì ném `BadRequestError`."""
+        """Khóa dòng mã (`with_for_update`) rồi đổi trạng thái; bật lại mã cần còn ngân sách."""
         v = db.query(SingleUseVoucher).filter(SingleUseVoucher.voucher_id == voucher_id).with_for_update().first()
         if not v:
             raise NotFoundError("Không tìm thấy mã giảm giá")
         if v.status == "Used":
             raise BadRequestError(f"Mã '{v.code}' đã được sử dụng, không thể đổi trạng thái")
+        if v.status == "Disabled" and status == "Unused":
+            not_expired = v.expires_at is None or v.expires_at >= datetime.now()
+            if not_expired:
+                promo = db.query(Promotion).filter(Promotion.promotion_id == v.promotion_id).with_for_update().first()
+                st = get_budget_stats(db, promo)
+                unit_cap = single_use_max_cost(v.discount_type, v.discount_value, v.max_discount_value)
+                if unit_cap > st.available_to_issue:
+                    fmt = lambda x: f"{x:,.0f}đ".replace(",", ".")
+                    raise BadRequestError(
+                        f"Không thể kích hoạt lại: chương trình '{promo.promotion_code}' chỉ còn "
+                        f"{fmt(st.available_to_issue)} ngân sách chưa phát hành"
+                    )
         v.status = status
         db.commit()
         db.refresh(v)
@@ -132,6 +167,7 @@ class AdminProductPromotionService:
         return (
             db.query(ProductPromotion)
             .options(
+                joinedload(ProductPromotion.promotion),
                 joinedload(ProductPromotion.product).joinedload(Product.sizes).joinedload(ProductSize.size),
                 joinedload(ProductPromotion.size),
             )
@@ -164,7 +200,12 @@ class AdminProductPromotionService:
 
     @staticmethod
     def _validate(db: Session, data: ProductPromotionInput) -> None:
-        """Kiểm tra bánh tồn tại và có size được chọn; sai thì ném `BadRequestError`."""
+        """Kiểm tra chương trình còn ngân sách, bánh tồn tại và có size được chọn."""
+        promo = db.query(Promotion).filter(Promotion.promotion_id == data.promotion_id).first()
+        if not promo:
+            raise BadRequestError("Chương trình khuyến mãi không tồn tại")
+        if data.status == "Active" and remaining_budget_for(db, promo) <= 0:
+            raise BadRequestError(f"Chương trình '{promo.promotion_code}' đã hết ngân sách")
         product = db.query(Product).filter(Product.product_id == data.product_id).first()
         if not product:
             raise BadRequestError("Sản phẩm không tồn tại")
@@ -174,6 +215,7 @@ class AdminProductPromotionService:
     @staticmethod
     def _apply(p: ProductPromotion, data: ProductPromotionInput) -> None:
         """Chép dữ liệu form vào ưu đãi sản phẩm `p`."""
+        p.promotion_id = data.promotion_id
         p.product_id = data.product_id
         p.size_id = data.size_id
         p.discount_percentage = data.discount_percentage
@@ -205,8 +247,12 @@ class AdminProductPromotionService:
 
     @staticmethod
     def update_status(db: Session, promo_id: int, status: str) -> ProductPromotion:
-        """Đổi trạng thái ưu đãi sản phẩm (ví dụ tạm dừng `Paused`)."""
+        """Đổi trạng thái ưu đãi sản phẩm; kích hoạt lại cần chương trình còn ngân sách."""
         p = AdminProductPromotionService.get_by_id(db, promo_id)
+        if status == "Active":
+            promo = db.query(Promotion).filter(Promotion.promotion_id == p.promotion_id).first()
+            if promo and remaining_budget_for(db, promo) <= 0:
+                raise BadRequestError(f"Chương trình '{promo.promotion_code}' đã hết ngân sách")
         p.status = status
         db.commit()
         db.refresh(p)

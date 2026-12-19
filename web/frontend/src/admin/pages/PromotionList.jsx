@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import AdminHeader from "../components/AdminHeader";
 import VoucherTabs from "../components/VoucherTabs";
 import { adminPromotionsApi } from "../../api/admin";
-import { formatDate, apiErrorMessage, PROMO_STATUS } from "../../utils/format";
+import { formatDate, formatVND, apiErrorMessage, PROMO_STATUS } from "../../utils/format";
 import popup from "../../utils/popup";
 import "./OrderList.css";
 import "./AdminModal.css";
@@ -57,6 +57,7 @@ const toForm = (p) =>
         start_date: p.start_date.slice(0, 16),
         end_date: p.end_date.slice(0, 16),
         status: p.status,
+        budget: Number(p.budget || 0),
         usage_limit_per_user: p.usage_limit_per_user ?? 1,
         total_usage_limit: p.total_usage_limit ?? "",
         tiers: p.tiers.map((t) => ({
@@ -73,6 +74,7 @@ const toForm = (p) =>
         start_date: "",
         end_date: "",
         status: "Active",
+        budget: "",
         usage_limit_per_user: 1,
         total_usage_limit: "",
         tiers: [emptyTier()],
@@ -149,6 +151,7 @@ export default function PromotionList() {
     if (!form.promotion_code.trim() || !form.promotion_name.trim()) return popup.error("Vui lòng nhập mã và tên voucher");
     if (!form.start_date || !form.end_date) return popup.error("Vui lòng chọn thời gian hiệu lực");
     if (new Date(form.end_date) <= new Date(form.start_date)) return popup.error("Ngày kết thúc phải sau ngày bắt đầu");
+    if (!(Number(form.budget) > 0)) return popup.error("Vui lòng nhập ngân sách (quota tiền) lớn hơn 0");
     if (!(Number(form.usage_limit_per_user) >= 1)) return popup.error("Số lần dùng mỗi khách phải từ 1 trở lên");
     if (form.total_usage_limit !== "" && !(Number(form.total_usage_limit) >= 1)) return popup.error("Tổng lượt dùng phải từ 1 trở lên hoặc để trống");
     if (form.tiers.length === 0) return popup.error("Voucher cần ít nhất một mức giảm");
@@ -156,7 +159,8 @@ export default function PromotionList() {
       if (t.min_order_value === "" || Number(t.min_order_value) < 0) return popup.error("Giá trị đơn tối thiểu không hợp lệ");
       const pct = Number(t.discount_percentage);
       if (!(pct > 0 && pct <= 100)) return popup.error("Phần trăm giảm phải lớn hơn 0 và không quá 100");
-      if (t.max_discount_value !== "" && Number(t.max_discount_value) < 0) return popup.error("Số tiền giảm tối đa không hợp lệ");
+      if (t.max_discount_value === "" || !(Number(t.max_discount_value) > 0)) return popup.error("Giảm tối đa bắt buộc phải lớn hơn 0 để kiểm soát ngân sách");
+      if (Number(t.max_discount_value) > Number(form.budget)) return popup.error("Giảm tối đa của bậc không được vượt ngân sách chương trình");
     }
     const mins = form.tiers.map((t) => Number(t.min_order_value));
     if (new Set(mins).size !== mins.length) return popup.error("Các mức giảm không được trùng giá trị đơn tối thiểu");
@@ -168,12 +172,13 @@ export default function PromotionList() {
       start_date: form.start_date,
       end_date: form.end_date,
       status: form.status,
+      budget: Number(form.budget),
       usage_limit_per_user: Number(form.usage_limit_per_user),
       total_usage_limit: form.total_usage_limit === "" ? null : Number(form.total_usage_limit),
       tiers: form.tiers.map((t) => ({
         min_order_value: Number(t.min_order_value),
         discount_percentage: Number(t.discount_percentage),
-        max_discount_value: t.max_discount_value === "" ? null : Number(t.max_discount_value),
+        max_discount_value: Number(t.max_discount_value),
       })),
     };
 
@@ -256,6 +261,7 @@ export default function PromotionList() {
                 <tr>
                   <th>MÃ VOUCHER</th>
                   <th>MỨC GIẢM</th>
+                  <th>NGÂN SÁCH (QUOTA)</th>
                   <th>THỜI GIAN HIỆU LỰC</th>
                   <th>LƯỢT DÙNG</th>
                   <th>TRẠNG THÁI</th>
@@ -265,7 +271,7 @@ export default function PromotionList() {
               <tbody>
                 {pageItems.length === 0 && (
                   <tr>
-                    <td colSpan="6" style={{ textAlign: "center", color: "#8c9ba5" }}>
+                    <td colSpan="7" style={{ textAlign: "center", color: "#8c9ba5" }}>
                       {loading ? "Đang tải..." : "Không có voucher nào."}
                     </td>
                   </tr>
@@ -274,6 +280,7 @@ export default function PromotionList() {
                   const ds = displayStatus(p, now);
                   const st = DISPLAY_STATUS[ds] || {};
                   const soldOut = p.total_usage_limit != null && p.used_count >= p.total_usage_limit;
+                  const outOfBudget = Number(p.remaining_budget) <= 0;
                   return (
                     <tr key={p.promotion_id}>
                       <td>
@@ -287,6 +294,19 @@ export default function PromotionList() {
                         {p.tiers.map((t) => (
                           <div key={t.min_order_value} style={{ fontSize: "12.5px", color: "#334155", fontWeight: "600" }}>{tierText(t)}</div>
                         ))}
+                      </td>
+                      <td style={{ fontSize: "12px" }}>
+                        <div style={{ fontWeight: "700", color: outOfBudget ? "#e11d48" : "#1e293b" }}>
+                          {formatVND(p.spent_amount)} / {formatVND(p.budget)}
+                        </div>
+                        <div style={{ color: "#64748b", marginTop: "2px" }}>
+                          Còn phát hành: <strong>{formatVND(p.available_to_issue)}</strong>
+                        </div>
+                        {Number(p.committed_amount) > 0 && (
+                          <div style={{ color: "#d97706", marginTop: "2px" }}>
+                            Đang giữ mã: {formatVND(p.committed_amount)}
+                          </div>
+                        )}
                       </td>
                       <td style={{ fontSize: "12.5px" }}>
                         {formatDate(p.start_date)} - {formatDate(p.end_date)}
@@ -413,6 +433,18 @@ export default function PromotionList() {
                   <input type="datetime-local" value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} style={inputStyle} />
                 </div>
                 <div>
+                  <label style={labelStyle}>Ngân sách tối đa (đ) *</label>
+                  <input
+                    type="number"
+                    min="1000"
+                    step="10000"
+                    placeholder="VD: 5000000"
+                    value={form.budget}
+                    onChange={(e) => setForm({ ...form, budget: e.target.value })}
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
                   <label style={labelStyle}>Số lần dùng / khách *</label>
                   <input type="number" min="1" value={form.usage_limit_per_user} onChange={(e) => setForm({ ...form, usage_limit_per_user: e.target.value })} style={inputStyle} />
                 </div>
@@ -451,7 +483,7 @@ export default function PromotionList() {
               <div className="order-section" style={{ marginTop: "16px" }}>
                 <span className="order-section-label">Mức Giảm Theo Tổng Tiền Hóa Đơn</span>
                 <p style={{ margin: "4px 0 10px", fontSize: "12px", color: "#8c9ba5" }}>
-                  Khách được áp mức cao nhất mà tổng tiền đơn đạt tới. Để trống "Giảm tối đa" nếu không giới hạn số tiền giảm.
+                  Khách được áp mức cao nhất mà tổng tiền đơn đạt tới. Bắt buộc nhập "Giảm tối đa" (&gt; 0) để kiểm soát ngân sách chương trình.
                 </p>
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px", overflowX: "auto", paddingBottom: "4px" }}>
                   {form.tiers.map((t, idx) => (
@@ -465,8 +497,8 @@ export default function PromotionList() {
                         <input type="number" min="1" max="100" step="0.5" value={t.discount_percentage} onChange={(e) => updateTier(idx, { discount_percentage: e.target.value })} style={inputStyle} />
                       </div>
                       <div>
-                        {idx === 0 && <label style={labelStyle}>Giảm tối đa (đ)</label>}
-                        <input type="number" min="0" step="1000" placeholder="Không giới hạn" value={t.max_discount_value} onChange={(e) => updateTier(idx, { max_discount_value: e.target.value })} style={inputStyle} />
+                        {idx === 0 && <label style={labelStyle}>Giảm tối đa (đ) *</label>}
+                        <input type="number" min="1000" step="1000" placeholder="Bắt buộc > 0" value={t.max_discount_value} onChange={(e) => updateTier(idx, { max_discount_value: e.target.value })} style={inputStyle} />
                       </div>
                       <button
                         type="button"

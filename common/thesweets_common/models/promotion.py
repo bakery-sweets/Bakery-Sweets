@@ -18,6 +18,7 @@ class Promotion(Base):
     start_date = Column(DateTime, nullable=False)
     end_date = Column(DateTime, nullable=False)
     status = Column(SQLEnum(*PROMO_STATUSES, name="promo_status"), default="Active")
+    budget = Column(Numeric(15, 2), nullable=False)
     usage_limit_per_user = Column(Integer, default=1, nullable=True)
     total_usage_limit = Column(Integer, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
@@ -32,7 +33,7 @@ class InvoicePromotion(Base):
     promotion_id = Column(Integer, ForeignKey("promotions.promotion_id", ondelete="CASCADE"), primary_key=True)
     min_order_value = Column(Numeric(15, 2), primary_key=True)
     discount_percentage = Column(Numeric(5, 2), nullable=False)
-    max_discount_value = Column(Numeric(15, 2), nullable=True)
+    max_discount_value = Column(Numeric(15, 2), nullable=False)
 
     promotion = relationship("Promotion", back_populates="invoice_promotions")
 
@@ -56,6 +57,7 @@ class ProductPromotion(Base):
     __tablename__ = "product_promotions"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    promotion_id = Column(Integer, ForeignKey("promotions.promotion_id", ondelete="RESTRICT"), nullable=False)
     product_id = Column(Integer, ForeignKey("product.product_id", ondelete="CASCADE"), nullable=False)
     size_id = Column(Integer, ForeignKey("size.size_id", ondelete="CASCADE"), nullable=True)
     discount_percentage = Column(Numeric(5, 2), nullable=False)
@@ -68,6 +70,7 @@ class ProductPromotion(Base):
 
     product = relationship("Product")
     size = relationship("Size")
+    promotion = relationship("Promotion")
 
 
 class SingleUseVoucher(Base):
@@ -75,6 +78,7 @@ class SingleUseVoucher(Base):
     __tablename__ = "single_use_vouchers"
 
     voucher_id = Column(Integer, primary_key=True, autoincrement=True)
+    promotion_id = Column(Integer, ForeignKey("promotions.promotion_id", ondelete="RESTRICT"), nullable=False)
     code = Column(CHAR(8), unique=True, nullable=False)
     discount_type = Column(SQLEnum(*VOUCHER_DISCOUNT_TYPES, name="voucher_discount_type"), nullable=False, default="percent")
     discount_value = Column(Numeric(15, 2), nullable=False)
@@ -92,6 +96,7 @@ class SingleUseVoucher(Base):
 
     used_by_customer = relationship("Customer")
     used_order = relationship("Order", back_populates="single_use_voucher")
+    promotion = relationship("Promotion")
 
 
 class CustomerSavedVoucher(Base):

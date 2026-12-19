@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import AdminHeader from "../components/AdminHeader";
 import VoucherTabs from "../components/VoucherTabs";
-import { adminSingleUseVouchersApi } from "../../api/admin";
-import { formatDateTime, apiErrorMessage } from "../../utils/format";
+import { adminSingleUseVouchersApi, adminPromotionsApi } from "../../api/admin";
+import { formatDateTime, formatVND, apiErrorMessage } from "../../utils/format";
 import { saveBlob } from "../../utils/download";
 import popup from "../../utils/popup";
 import "./OrderList.css";
@@ -39,10 +39,11 @@ const defaultExpiry = () => {
 };
 
 const emptyForm = () => ({
+  promotion_id: "",
   quantity: 10,
   discount_type: "percent",
   discount_value: 10,
-  max_discount_value: "",
+  max_discount_value: 30000,
   min_order_value: 0,
   expires_at: defaultExpiry(),
   batch_name: "",
@@ -68,6 +69,7 @@ const exportCsv = (vouchers, filename) => {
 
 export default function SingleUseVoucherList() {
   const [vouchers, setVouchers] = useState([]);
+  const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState("all");
@@ -80,8 +82,12 @@ export default function SingleUseVoucherList() {
 
   const loadData = useCallback(async () => {
     try {
-      const res = await adminSingleUseVouchersApi.getAll();
+      const [res, promoRes] = await Promise.all([
+        adminSingleUseVouchersApi.getAll(),
+        adminPromotionsApi.getAll(),
+      ]);
       setVouchers(res.data);
+      setCampaigns(promoRes.data || []);
       setError("");
     } catch (err) {
       setError(apiErrorMessage(err, "Không tải được danh sách mã"));
@@ -129,22 +135,26 @@ export default function SingleUseVoucherList() {
   };
 
   const handleGenerate = async () => {
+    if (!form.promotion_id) return popup.error("Vui lòng chọn chương trình khuyến mãi tài trợ ngân sách");
     const qty = Number(form.quantity);
     const value = Number(form.discount_value);
     if (!Number.isInteger(qty) || qty < 1 || qty > 500) return popup.error("Số lượng mã phải từ 1 đến 500");
     if (!(value > 0)) return popup.error("Mức giảm phải lớn hơn 0");
     if (form.discount_type === "percent" && value > 100) return popup.error("Phần trăm giảm không được vượt quá 100%");
-    if (form.max_discount_value !== "" && !(Number(form.max_discount_value) > 0)) return popup.error("Giảm tối đa phải lớn hơn 0 hoặc để trống");
+    if (form.discount_type === "percent" && (form.max_discount_value === "" || !(Number(form.max_discount_value) > 0))) {
+      return popup.error("Giảm theo % bắt buộc nhập mức giảm tối đa (> 0) để kiểm soát ngân sách");
+    }
     if (form.min_order_value === "" || Number(form.min_order_value) < 0) return popup.error("Đơn tối thiểu không hợp lệ");
     if (form.expires_at && new Date(form.expires_at) <= new Date()) return popup.error("Hạn dùng phải sau thời điểm hiện tại");
 
     setSaving(true);
     try {
       const res = await adminSingleUseVouchersApi.generate({
+        promotion_id: Number(form.promotion_id),
         quantity: qty,
         discount_type: form.discount_type,
         discount_value: value,
-        max_discount_value: form.discount_type === "percent" && form.max_discount_value !== "" ? Number(form.max_discount_value) : null,
+        max_discount_value: form.discount_type === "percent" ? Number(form.max_discount_value) : null,
         min_order_value: Number(form.min_order_value),
         expires_at: form.expires_at || null,
         batch_name: form.batch_name.trim() || null,
@@ -260,8 +270,13 @@ export default function SingleUseVoucherList() {
                           {v.code}
                           <ion-icon name="copy-outline"></ion-icon>
                         </button>
+                        {v.promotion_code && (
+                          <div style={{ fontSize: "11.5px", color: "#de5d7c", fontWeight: "700", marginTop: "6px" }}>
+                            CTKM: {v.promotion_code}
+                          </div>
+                        )}
                         {v.batch_name && (
-                          <div style={{ fontWeight: "600", color: "#64748b", fontSize: "12px", marginTop: "6px" }}>{v.batch_name}</div>
+                          <div style={{ fontWeight: "600", color: "#64748b", fontSize: "12px", marginTop: "2px" }}>{v.batch_name}</div>
                         )}
                       </td>
                       <td style={{ fontSize: "12.5px", color: "#334155", fontWeight: "600", maxWidth: "240px" }}>{v.description}</td>
@@ -332,6 +347,36 @@ export default function SingleUseVoucherList() {
                 </button>
               </div>
 
+              <div style={{ marginBottom: "14px" }}>
+                <label style={labelStyle}>Chương trình khuyến mãi (Quota ngân sách) *</label>
+                <select
+                  value={form.promotion_id}
+                  onChange={(e) => setForm({ ...form, promotion_id: e.target.value })}
+                  style={inputStyle}
+                >
+                  <option value="">-- Chọn chương trình khuyến mãi --</option>
+                  {campaigns.map((c) => (
+                    <option key={c.promotion_id} value={c.promotion_id}>
+                      {c.promotion_code} · {c.promotion_name} (còn phát hành {formatVND(c.available_to_issue)})
+                    </option>
+                  ))}
+                </select>
+                {(() => {
+                  const selected = campaigns.find((c) => String(c.promotion_id) === String(form.promotion_id));
+                  if (!selected) return null;
+                  const unitCap = form.discount_type === "fixed" ? Number(form.discount_value || 0) : Number(form.max_discount_value || 0);
+                  const batchCost = unitCap * Number(form.quantity || 0);
+                  const over = batchCost > Number(selected.available_to_issue);
+                  return (
+                    <div style={{ marginTop: "6px", fontSize: "12px", color: over ? "#e11d48" : "#475569", fontWeight: over ? "700" : "500" }}>
+                      Dự kiến tối đa đợt này: <strong>{formatVND(batchCost)}</strong> / còn được phát hành:{" "}
+                      <strong>{formatVND(selected.available_to_issue)}</strong>
+                      {over && " — Vượt ngân sách!"}
+                    </div>
+                  );
+                })()}
+              </div>
+
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "14px" }}>
                 <div>
                   <label style={labelStyle}>Số lượng mã *</label>
@@ -358,8 +403,8 @@ export default function SingleUseVoucherList() {
                 </div>
                 {form.discount_type === "percent" && (
                   <div>
-                    <label style={labelStyle}>Giảm tối đa (đ)</label>
-                    <input type="number" min="0" step="1000" placeholder="Không giới hạn" value={form.max_discount_value} onChange={(e) => setForm({ ...form, max_discount_value: e.target.value })} style={inputStyle} />
+                    <label style={labelStyle}>Giảm tối đa (đ) *</label>
+                    <input type="number" min="1000" step="1000" placeholder="Bắt buộc > 0" value={form.max_discount_value} onChange={(e) => setForm({ ...form, max_discount_value: e.target.value })} style={inputStyle} />
                   </div>
                 )}
                 <div>

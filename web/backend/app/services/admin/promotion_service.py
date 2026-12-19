@@ -3,7 +3,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.core.exceptions import BadRequestError, NotFoundError
 from thesweets_common.models.order import Order
-from thesweets_common.models.promotion import Promotion, InvoicePromotion, SingleUseVoucher
+from thesweets_common.models.promotion import Promotion, InvoicePromotion, ProductPromotion, SingleUseVoucher
+from thesweets_common.budget import get_budget_stats
 from app.schemas.admin.promotion import PromotionInput
 
 # Voucher không có chức năng xóa: voucher gắn với hóa đơn (orders.promotion_id, order_promotions),
@@ -35,6 +36,22 @@ class AdminPromotionService:
         return {pid: count for pid, count in rows}
 
     @staticmethod
+    def item_counts(db: Session) -> Dict[int, tuple]:
+        """Đếm số ưu đãi sản phẩm và mã dùng 1 lần thuộc từng chương trình: {promotion_id: (sp_count, voucher_count)}."""
+        sp = dict(
+            db.query(ProductPromotion.promotion_id, func.count(ProductPromotion.id))
+            .group_by(ProductPromotion.promotion_id)
+            .all()
+        )
+        vc = dict(
+            db.query(SingleUseVoucher.promotion_id, func.count(SingleUseVoucher.voucher_id))
+            .group_by(SingleUseVoucher.promotion_id)
+            .all()
+        )
+        keys = set(sp) | set(vc)
+        return {pid: (sp.get(pid, 0), vc.get(pid, 0)) for pid in keys}
+
+    @staticmethod
     def _validate(db: Session, data: PromotionInput, promotion_id: Optional[int] = None) -> str:
         """Kiểm tra mã không trùng (kể cả mã dùng 1 lần), ngày và các bậc; trả về mã đã viết hoa."""
         code = data.promotion_code.strip().upper()
@@ -53,6 +70,20 @@ class AdminPromotionService:
         mins = [t.min_order_value for t in data.tiers]
         if len(set(mins)) != len(mins):
             raise BadRequestError("Các mức giảm không được trùng giá trị đơn tối thiểu")
+        # Tầng 1: kiểm soát mức giảm tối đa trong phạm vi ngân sách (quota tiền)
+        max_tier_cap = max(t.max_discount_value for t in data.tiers)
+        if max_tier_cap > data.budget:
+            raise BadRequestError(
+                f"Mức giảm tối đa của bậc ({max_tier_cap:,.0f}đ) không được vượt ngân sách chương trình ({data.budget:,.0f}đ)".replace(",", ".")
+            )
+        if promotion_id:
+            current = AdminPromotionService.get_by_id(db, promotion_id)
+            st = get_budget_stats(db, current)
+            min_required_budget = st.spent_amount + st.committed_amount
+            if data.budget < min_required_budget:
+                raise BadRequestError(
+                    f"Ngân sách không được thấp hơn số tiền đã dùng và đã phát hành ({min_required_budget:,.0f}đ)".replace(",", ".")
+                )
         return code
 
     @staticmethod
@@ -64,6 +95,7 @@ class AdminPromotionService:
         promo.start_date = data.start_date
         promo.end_date = data.end_date
         promo.status = data.status
+        promo.budget = data.budget
         promo.usage_limit_per_user = data.usage_limit_per_user
         promo.total_usage_limit = data.total_usage_limit
         promo.invoice_promotions = [

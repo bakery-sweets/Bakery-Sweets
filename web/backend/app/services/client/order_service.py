@@ -109,6 +109,7 @@ class ClientOrderService:
                 "quantity": quantity,
                 "price": q.price,
                 "original_price": q.original_price,
+                "promotion_id": q.promotion_id,
             })
 
         # Xử lý áp dụng voucher nếu có (mã dùng 1 lần được khóa dòng tới khi commit)
@@ -158,6 +159,7 @@ class ClientOrderService:
                 quantity=d["quantity"],
                 price=d["price"],
                 original_price=d["original_price"],
+                promotion_id=d["promotion_id"],
             ))
 
         # Ghi nhận voucher: chương trình KM -> order_promotions; mã dùng 1 lần -> chuyển sang "Đã dùng"

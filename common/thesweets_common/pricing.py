@@ -12,7 +12,8 @@ from typing import Dict, Iterable, Optional
 
 from sqlalchemy.orm import Session
 
-from thesweets_common.models.promotion import ProductPromotion, SingleUseVoucher
+from thesweets_common.models.promotion import Promotion, ProductPromotion, SingleUseVoucher
+from thesweets_common.budget import budget_stats_map
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,7 @@ class PriceQuote:
     original_price: Optional[Decimal] = None    # Giá niêm yết, chỉ có khi được giảm
     discount_percentage: Optional[Decimal] = None
     promo_end_date: Optional[datetime] = None
+    promotion_id: Optional[int] = None          # Chương trình tài trợ ưu đãi sản phẩm này
 
 # hàm tính giá tiền sau khi 
 def discounted_price(price: Decimal, percentage: Decimal) -> Decimal:
@@ -32,7 +34,7 @@ def discounted_price(price: Decimal, percentage: Decimal) -> Decimal:
 def active_product_promotions(
     db: Session, product_ids: Optional[Iterable[int]] = None, now: Optional[datetime] = None
 ) -> Dict[int, list]:
-    """Lấy các ưu đãi sản phẩm đang hiệu lực (lọc theo `product_ids` nếu có), gom theo `product_id`."""
+    """Lấy các ưu đãi sản phẩm đang hiệu lực và chương trình cha còn ngân sách, gom theo `product_id`."""
     now = now or datetime.now()
     q = db.query(ProductPromotion).filter(
         ProductPromotion.status == "Active",
@@ -44,8 +46,17 @@ def active_product_promotions(
         if not ids:
             return {}
         q = q.filter(ProductPromotion.product_id.in_(ids))
+    rows = q.all()
+    if not rows:
+        return {}
+    campaign_ids = {r.promotion_id for r in rows}
+    campaigns = db.query(Promotion).filter(Promotion.promotion_id.in_(campaign_ids)).all()
+    stats = budget_stats_map(db, campaigns)
     grouped: Dict[int, list] = {}
-    for promo in q.all():
+    for promo in rows:
+        st = stats.get(promo.promotion_id)
+        if not st or st.remaining_budget <= 0:
+            continue
         grouped.setdefault(promo.product_id, []).append(promo)
     return grouped
 
@@ -61,7 +72,7 @@ def best_promotion(promos_by_product: Dict[int, list], product_id: int, size_id:
 
 
 def quote(price: Decimal, promo: Optional[ProductPromotion]) -> PriceQuote:
-    """Tạo `PriceQuote` từ giá niêm yết và ưu đãi (nếu có): giá bán, giá gốc, % giảm, hạn ưu đãi."""
+    """Tạo `PriceQuote` từ giá niêm yết và ưu đãi (nếu có): giá bán, giá gốc, % giảm, hạn ưu đãi, mã chương trình."""
     if not promo:
         return PriceQuote(price=price)
     return PriceQuote(
@@ -69,6 +80,7 @@ def quote(price: Decimal, promo: Optional[ProductPromotion]) -> PriceQuote:
         original_price=price,
         discount_percentage=promo.discount_percentage,
         promo_end_date=promo.end_date,
+        promotion_id=promo.promotion_id,
     )
 
 

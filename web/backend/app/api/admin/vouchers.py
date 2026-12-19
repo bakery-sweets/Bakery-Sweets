@@ -31,6 +31,9 @@ def _voucher_out(v: SingleUseVoucher) -> SingleUseVoucherOut:
     customer = v.used_by_customer
     return SingleUseVoucherOut(
         voucher_id=v.voucher_id,
+        promotion_id=v.promotion_id,
+        promotion_code=v.promotion.promotion_code if v.promotion else "",
+        promotion_name=v.promotion.promotion_name if v.promotion else "",
         code=v.code,
         discount_type=v.discount_type,
         discount_value=v.discount_value,
@@ -108,6 +111,9 @@ def _product_promo_out(p: ProductPromotion) -> ProductPromotionOut:
     """Đổi `ProductPromotion` thành schema trả về kèm bánh, size, tình trạng hiệu lực và giá sau giảm."""
     return ProductPromotionOut(
         id=p.id,
+        promotion_id=p.promotion_id,
+        promotion_code=p.promotion.promotion_code if p.promotion else "",
+        promotion_name=p.promotion.promotion_name if p.promotion else "",
         product_id=p.product_id,
         product_name=p.product.product_name if p.product else f"#{p.product_id}",
         image=p.product.image if p.product else None,

@@ -67,15 +67,23 @@ export default function Products() {
     setSearchInput(urlSearch);
   }, [urlSearch]);
 
-  // Filter & Sort Products
+  // Filter & Sort Products (logic OR: khớp ít nhất 1 điều kiện đang nhập/chọn)
   const filteredProducts = useMemo(() => {
+    const q = searchTerm.toLowerCase().trim();
+    const hasMin = minPrice !== '';
+    const hasMax = maxPrice !== '';
     return products
       .filter((p) => {
-        const matchesName = p.product_name.toLowerCase().includes(searchTerm.toLowerCase().trim());
-        const matchesCat = category === 'ALL' || p.category_id === category;
-        const matchesMinPrice = minPrice === '' || p.price >= parseFloat(minPrice);
-        const matchesMaxPrice = maxPrice === '' || p.price <= parseFloat(maxPrice);
-        return matchesName && matchesCat && matchesMinPrice && matchesMaxPrice;
+        const conditions = [];
+        if (q) conditions.push(p.product_name.toLowerCase().includes(q));
+        if (category !== 'ALL') conditions.push(p.category_id === category);
+        if (hasMin || hasMax) {
+          const okMin = !hasMin || p.price >= parseFloat(minPrice);
+          const okMax = !hasMax || p.price <= parseFloat(maxPrice);
+          conditions.push(okMin && okMax);
+        }
+        if (conditions.length === 0) return true;
+        return conditions.some(Boolean);
       })
       .sort((a, b) => {
         if (sortBy === 'price-asc') return a.price - b.price;

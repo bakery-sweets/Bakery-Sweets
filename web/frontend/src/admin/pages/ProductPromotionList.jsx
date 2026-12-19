@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AdminHeader from "../components/AdminHeader";
 import VoucherTabs from "../components/VoucherTabs";
-import { adminProductPromotionsApi, adminProductsApi } from "../../api/admin";
+import { adminProductPromotionsApi, adminProductsApi, adminPromotionsApi } from "../../api/admin";
 import { formatVND, formatDateTime, apiErrorMessage, imageUrl } from "../../utils/format";
 import popup from "../../utils/popup";
 import "./OrderList.css";
@@ -56,6 +56,7 @@ const toForm = (p) =>
   p
     ? {
         id: p.id,
+        promotion_id: String(p.promotion_id || ""),
         product_id: String(p.product_id),
         size_id: p.size_id != null ? String(p.size_id) : "",
         discount_percentage: Number(p.discount_percentage),
@@ -66,6 +67,7 @@ const toForm = (p) =>
       }
     : {
         id: null,
+        promotion_id: "",
         product_id: "",
         size_id: "",
         discount_percentage: 10,
@@ -78,6 +80,7 @@ const toForm = (p) =>
 export default function ProductPromotionList() {
   const [promos, setPromos] = useState([]);
   const [products, setProducts] = useState([]);
+  const [campaigns, setCampaigns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState("all");
@@ -101,6 +104,7 @@ export default function ProductPromotionList() {
   useEffect(() => {
     loadData();
     adminProductsApi.getAll().then((res) => setProducts(res.data)).catch(() => setProducts([]));
+    adminPromotionsApi.getAll().then((res) => setCampaigns(res.data || [])).catch(() => setCampaigns([]));
   }, [loadData]);
 
   const query = search.trim().toLowerCase();
@@ -158,6 +162,7 @@ export default function ProductPromotionList() {
   const setEnd = (end) => setForm((f) => ({ ...f, end_date: end }));
 
   const handleSubmit = async () => {
+    if (!form.promotion_id) return popup.error("Vui lòng chọn chương trình khuyến mãi tài trợ ngân sách");
     if (!form.product_id) return popup.error("Vui lòng chọn sản phẩm");
     const pct = Number(form.discount_percentage);
     if (!(pct > 0 && pct <= 90)) return popup.error("Phần trăm giảm phải lớn hơn 0 và không quá 90");
@@ -165,6 +170,7 @@ export default function ProductPromotionList() {
     if (new Date(form.end_date) <= new Date(form.start_date)) return popup.error("Thời điểm kết thúc phải sau thời điểm bắt đầu");
 
     const payload = {
+      promotion_id: Number(form.promotion_id),
       product_id: Number(form.product_id),
       size_id: form.size_id ? Number(form.size_id) : null,
       discount_percentage: pct,
@@ -277,6 +283,11 @@ export default function ProductPromotionList() {
                           <div>
                             <div style={{ fontWeight: "700", color: "#1e293b", fontSize: "13px" }}>{p.product_name}</div>
                             <div style={{ fontSize: "12px", color: "#64748b" }}>{p.size_name || "Mọi size"}</div>
+                            {p.promotion_code && (
+                              <div style={{ fontSize: "11.5px", color: "#de5d7c", fontWeight: "700", marginTop: "2px" }}>
+                                CTKM: {p.promotion_code}
+                              </div>
+                            )}
                             {p.note && <div style={{ fontSize: "11.5px", color: "#94a3b8", marginTop: "2px" }}>{p.note}</div>}
                           </div>
                         </div>
@@ -367,6 +378,22 @@ export default function ProductPromotionList() {
                 <button type="button" className="order-modal-close" aria-label="Đóng" onClick={() => setForm(null)}>
                   <ion-icon name="close-outline"></ion-icon>
                 </button>
+              </div>
+
+              <div style={{ marginBottom: "14px" }}>
+                <label style={labelStyle}>Chương trình khuyến mãi (Quota ngân sách) *</label>
+                <select
+                  value={form.promotion_id}
+                  onChange={(e) => setForm({ ...form, promotion_id: e.target.value })}
+                  style={inputStyle}
+                >
+                  <option value="">-- Chọn chương trình khuyến mãi --</option>
+                  {campaigns.map((c) => (
+                    <option key={c.promotion_id} value={c.promotion_id}>
+                      {c.promotion_code} · {c.promotion_name} (còn {formatVND(c.remaining_budget)})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "14px" }}>

@@ -527,6 +527,7 @@ class AdminOrderService:
                 quantity=quantity,
                 price=q.price,                        # giá bán lúc mua
                 original_price=q.original_price,      # giá gốc lúc mua
+                promotion_id=q.promotion_id,          # chương trình tài trợ ưu đãi sản phẩm
             ))
 
         # Ghi lượt dùng mã giảm giá (mã dùng 1 lần thì đánh dấu đã dùng cho đơn này)

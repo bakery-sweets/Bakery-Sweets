@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from app.core.exceptions import BadRequestError, NotFoundError
 from thesweets_common.models.promotion import Promotion, OrderPromotion, SingleUseVoucher, CustomerSavedVoucher
+from thesweets_common.budget import budget_stats_map, remaining_budget_for
 from thesweets_common.models.order import Order
 from thesweets_common.models.user import User
 from app.schemas.client.promotion import PromotionOut, InvoicePromotionOut, ApplyPromotionResponse, SingleUseRuleOut, SavedVoucherOut
@@ -85,6 +86,7 @@ class ClientPromotionService:
             .group_by(Order.promotion_id)
             .all()
         )
+        budget_map = budget_stats_map(db, promos)
 
         user_usage_counts = {}
         if current_user and current_user.customer:
@@ -126,9 +128,10 @@ class ClientPromotionService:
             is_used = used_times >= limit_per_user
             can_use = not is_used
 
-            # Chỉ trả về mã khách còn dùng được: bỏ mã khách đã dùng hết lượt và mã đã hết lượt toàn hệ thống
+            # Chỉ trả về mã khách còn dùng được: bỏ mã hết lượt khách, hết lượt hệ thống hoặc hết ngân sách
             sold_out = p.total_usage_limit is not None and total_usage_counts.get(p.promotion_id, 0) >= p.total_usage_limit
-            if is_used or sold_out:
+            out_of_budget = budget_map[p.promotion_id].remaining_budget <= 0
+            if is_used or sold_out or out_of_budget:
                 continue
 
             result.append(PromotionOut(
@@ -158,21 +161,24 @@ class ClientPromotionService:
         code: str,
         total_amount: Decimal,
         customer_id: Optional[int] = None,
+        lock: bool = False,
     ) -> Tuple[Promotion, Decimal]:
         """
-        Xác thực mã voucher và tính số tiền giảm giá.
+        Xác thực mã voucher và tính số tiền giảm giá (kiểm tra Tầng 2 ngân sách chương trình).
         Trả về (Promotion, discount_amount).
         """
         now = datetime.now()
-        promo = (
+        q = (
             db.query(Promotion)
             .options(joinedload(Promotion.invoice_promotions))
             .filter(
                 func.upper(Promotion.promotion_code) == code.strip().upper(),
                 Promotion.status == "Active",
             )
-            .first()
         )
+        if lock:
+            q = q.with_for_update()
+        promo = q.first()
 
         if not promo:
             raise BadRequestError("Mã khuyến mãi không tồn tại hoặc đã hết hiệu lực")
@@ -236,6 +242,15 @@ class ClientPromotionService:
         # Làm tròn 2 chữ số thập phân
         discount_amount = discount_amount.quantize(Decimal("1.00"))
 
+        # Tầng 2: kiểm tra ngân sách thực tế còn lại của chương trình
+        remaining = remaining_budget_for(db, promo)
+        if remaining <= 0:
+            raise BadRequestError("Chương trình khuyến mãi đã hết ngân sách")
+        if discount_amount > remaining:
+            raise BadRequestError(
+                f"Chương trình khuyến mãi không đủ ngân sách cho mức giảm này (còn {_money(remaining)})"
+            )
+
         return promo, discount_amount
 
     @staticmethod
@@ -265,7 +280,22 @@ class ClientPromotionService:
             raise BadRequestError(
                 f"Đơn hàng chưa đạt mức tối thiểu {v.min_order_value:,.0f}đ để áp dụng mã này".replace(",", "."),
             )
-        return v, single_use_discount(v, total_amount)
+        discount = single_use_discount(v, total_amount)
+        # Tầng 2: kiểm tra ngân sách thực tế còn lại của chương trình cha
+        pq = db.query(Promotion).filter(Promotion.promotion_id == v.promotion_id)
+        if lock:
+            pq = pq.with_for_update()
+        promo = pq.first()
+        if not promo:
+            raise BadRequestError(f"Mã '{code}' không thuộc chương trình khuyến mãi hợp lệ")
+        remaining = remaining_budget_for(db, promo)
+        if remaining <= 0:
+            raise BadRequestError("Chương trình khuyến mãi của mã này đã hết ngân sách")
+        if discount > remaining:
+            raise BadRequestError(
+                f"Chương trình khuyến mãi không đủ ngân sách cho mã '{code}' (còn {_money(remaining)})"
+            )
+        return v, discount
 
     @staticmethod
     def resolve_voucher(
@@ -289,7 +319,7 @@ class ClientPromotionService:
                 discount_amount=discount,
                 voucher=v,
             )
-        promo, discount = ClientPromotionService.calculate_discount(db, code, total_amount, customer_id)
+        promo, discount = ClientPromotionService.calculate_discount(db, code, total_amount, customer_id, lock=lock)
         return AppliedVoucher(
             kind="promotion",
             code=promo.promotion_code,

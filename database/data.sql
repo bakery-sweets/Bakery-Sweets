@@ -136,11 +136,11 @@ INSERT INTO import_receipt_details (import_id, product_id, size_id, quantity, im
 (2, 10, 4, 100, 18000.00, 1800000.00, 'Bánh croissant bơ cao cấp');
 
 -- 10. Chương trình khuyến mãi (CTKM)
-INSERT INTO promotions (promotion_id, promotion_code, promotion_name, description, start_date, end_date, status, usage_limit_per_user, total_usage_limit) VALUES
-(1, 'CTKM01', 'Ưu đãi Khách hàng Thân thiết', 'Giảm giá theo mức tổng tiền hóa đơn (1 lần/khách)', '2026-01-01 00:00:00', '2026-12-31 23:59:59', 'Active', 1, 500),
-(2, 'CTKM02', 'Tri ân Mùa Lễ Hội', 'Khuyến mãi đặc biệt mừng mùa bánh cuối năm (1 lần/khách)', '2026-10-01 00:00:00', '2026-12-31 23:59:59', 'Active', 1, 200),
-(3, 'SWEET10', 'Voucher Chào Bạn Mới', 'Giảm 10% tối đa 20.000đ cho đơn từ 80.000đ (Dành cho tài khoản mới, 1 lần duy nhất)', '2026-01-01 00:00:00', '2026-12-31 23:59:59', 'Active', 1, 1000),
-(4, 'BANHNGOT', 'Tuần Lễ Bánh Ngọt', 'Giảm 15% tối đa 35.000đ cho đơn từ 150.000đ (1 lần/khách)', '2026-01-01 00:00:00', '2026-12-31 23:59:59', 'Active', 1, 300);
+INSERT INTO promotions (promotion_id, promotion_code, promotion_name, description, start_date, end_date, status, budget, usage_limit_per_user, total_usage_limit) VALUES
+(1, 'CTKM01', 'Ưu đãi Khách hàng Thân thiết', 'Giảm giá theo mức tổng tiền hóa đơn (1 lần/khách)', '2026-01-01 00:00:00', '2026-12-31 23:59:59', 'Active', 20000000.00, 1, 500),
+(2, 'CTKM02', 'Tri ân Mùa Lễ Hội', 'Khuyến mãi đặc biệt mừng mùa bánh cuối năm (1 lần/khách)', '2026-10-01 00:00:00', '2026-12-31 23:59:59', 'Active', 10000000.00, 1, 200),
+(3, 'SWEET10', 'Voucher Chào Bạn Mới', 'Giảm 10% tối đa 20.000đ cho đơn từ 80.000đ (Dành cho tài khoản mới, 1 lần duy nhất)', '2026-01-01 00:00:00', '2026-12-31 23:59:59', 'Active', 20000000.00, 1, 1000),
+(4, 'BANHNGOT', 'Tuần Lễ Bánh Ngọt', 'Giảm 15% tối đa 35.000đ cho đơn từ 150.000đ (1 lần/khách)', '2026-01-01 00:00:00', '2026-12-31 23:59:59', 'Active', 10500000.00, 1, 300);
 
 -- 11. Khuyến mãi theo tổng tiền hóa đơn
 INSERT INTO invoice_promotions (promotion_id, min_order_value, discount_percentage, max_discount_value) VALUES
@@ -182,15 +182,15 @@ INSERT INTO order_status_logs (order_id, changed_by, old_status, new_status, not
 (3, 'admin', 'Ready', 'Completed', 'Khách đã ghé quầy nhận bánh thành công', '2026-10-06 15:05:00');
 
 -- Khuyến mãi theo sản phẩm (mốc thời gian tính theo lúc khởi tạo DB để dữ liệu mẫu luôn còn hiệu lực)
-INSERT INTO product_promotions (product_id, size_id, discount_percentage, start_date, end_date, status, note) VALUES
-(1, 1, 15.00, NOW(), DATE_ADD(NOW(), INTERVAL 1 DAY), 'Active', 'Mẻ bánh hết hạn trong 1 ngày'),
-(3, NULL, 10.00, NOW(), DATE_ADD(NOW(), INTERVAL 2 DAY), 'Active', 'Mẻ bánh hết hạn trong 2 ngày'),
-(5, 2, 10.00, NOW(), DATE_ADD(NOW(), INTERVAL 7 DAY), 'Active', 'Tuần lễ Mousse');
+INSERT INTO product_promotions (promotion_id, product_id, size_id, discount_percentage, start_date, end_date, status, note) VALUES
+(4, 1, 1, 15.00, NOW(), DATE_ADD(NOW(), INTERVAL 1 DAY), 'Active', 'Mẻ bánh hết hạn trong 1 ngày'),
+(4, 3, NULL, 10.00, NOW(), DATE_ADD(NOW(), INTERVAL 2 DAY), 'Active', 'Mẻ bánh hết hạn trong 2 ngày'),
+(4, 5, 2, 10.00, NOW(), DATE_ADD(NOW(), INTERVAL 7 DAY), 'Active', 'Tuần lễ Mousse');
 
 -- Mã giảm giá dùng 1 lần (8 ký tự)
-INSERT INTO single_use_vouchers (code, discount_type, discount_value, max_discount_value, min_order_value, expires_at, status, batch_name, created_by) VALUES
-('SWT7K2QA', 'percent', 10.00, 50000.00, 100000.00, DATE_ADD(NOW(), INTERVAL 30 DAY), 'Unused', 'Mẫu - Tri ân khách hàng', NULL),
-('SWT9M4XB', 'percent', 10.00, 50000.00, 100000.00, DATE_ADD(NOW(), INTERVAL 30 DAY), 'Unused', 'Mẫu - Tri ân khách hàng', NULL),
-('GIFT5HNC', 'fixed', 30000.00, NULL, 150000.00, DATE_ADD(NOW(), INTERVAL 30 DAY), 'Unused', 'Mẫu - Quà tặng 30K', NULL);
+INSERT INTO single_use_vouchers (promotion_id, code, discount_type, discount_value, max_discount_value, min_order_value, expires_at, status, batch_name, created_by) VALUES
+(1, 'SWT7K2QA', 'percent', 10.00, 50000.00, 100000.00, DATE_ADD(NOW(), INTERVAL 30 DAY), 'Unused', 'Mẫu - Tri ân khách hàng', NULL),
+(1, 'SWT9M4XB', 'percent', 10.00, 50000.00, 100000.00, DATE_ADD(NOW(), INTERVAL 30 DAY), 'Unused', 'Mẫu - Tri ân khách hàng', NULL),
+(2, 'GIFT5HNC', 'fixed', 30000.00, NULL, 150000.00, DATE_ADD(NOW(), INTERVAL 30 DAY), 'Unused', 'Mẫu - Quà tặng 30K', NULL);
 
 SET FOREIGN_KEY_CHECKS = 1;

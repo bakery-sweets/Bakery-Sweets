@@ -62,6 +62,8 @@ class OrderDetail(Base):
     price = Column(Numeric(15, 2), nullable=False)
     # Giá niêm yết trước ưu đãi sản phẩm; NULL: món không được giảm giá
     original_price = Column(Numeric(15, 2), nullable=True)
+    # Chương trình khuyến mãi tài trợ ưu đãi sản phẩm này
+    promotion_id = Column(Integer, ForeignKey("promotions.promotion_id", ondelete="SET NULL"), nullable=True)
     note = Column(Text, nullable=True)
 
     order = relationship("Order", back_populates="details")

@@ -17,11 +17,13 @@ def _local_naive(v: Optional[datetime]) -> Optional[datetime]:
 # ===== Mã giảm giá dùng 1 lần (single_use_vouchers) =====
 
 class SingleUseVoucherGenerate(BaseModel):
+    # Chương trình khuyến mãi quản lý ngân sách cho đợt mã này (bắt buộc)
+    promotion_id: int
     # Số mã sinh ra trong một đợt
     quantity: int = Field(..., ge=1, le=500)
     discount_type: Literal["percent", "fixed"] = "percent"
     discount_value: Decimal = Field(..., gt=0)
-    # Chỉ dùng với percent; None: không giới hạn
+    # Bắt buộc > 0 khi discount_type == "percent" để tính cam kết ngân sách
     max_discount_value: Optional[Decimal] = Field(None, gt=0)
     min_order_value: Decimal = Field(Decimal("0"), ge=0)
     # None: không hết hạn
@@ -44,6 +46,8 @@ class SingleUseVoucherGenerate(BaseModel):
         if self.discount_type == "percent":
             if self.discount_value > 100:
                 raise PydanticCustomError("percent_too_high", "Phần trăm giảm không được vượt quá 100%")
+            if self.max_discount_value is None or self.max_discount_value <= 0:
+                raise PydanticCustomError("missing_max_discount", "Giảm theo % bắt buộc nhập mức giảm tối đa để kiểm soát ngân sách")
         else:
             # Giảm số tiền cố định: mức trần không có ý nghĩa
             self.max_discount_value = None
@@ -59,6 +63,9 @@ class SingleUseVoucherStatusUpdate(BaseModel):
 
 class SingleUseVoucherOut(BaseModel):
     voucher_id: int
+    promotion_id: int
+    promotion_code: str = ""
+    promotion_name: str = ""
     code: str
     discount_type: str
     discount_value: Decimal
@@ -86,6 +93,8 @@ class SingleUseVoucherGenerateOut(BaseModel):
 # ===== Khuyến mãi theo sản phẩm (product_promotions) =====
 
 class ProductPromotionInput(BaseModel):
+    # Chương trình khuyến mãi quản lý ngân sách cho ưu đãi này (bắt buộc)
+    promotion_id: int
     product_id: int
     # None: mọi size của sản phẩm
     size_id: Optional[int] = None
@@ -120,6 +129,9 @@ class ProductPromotionStatusUpdate(BaseModel):
 
 class ProductPromotionOut(BaseModel):
     id: int
+    promotion_id: int
+    promotion_code: str = ""
+    promotion_name: str = ""
     product_id: int
     product_name: str
     image: Optional[str] = None
